@@ -1,0 +1,958 @@
+/* =====================================================
+   IMPACS UI – CUSTOM EXTENSION (TAILWIND SAFE)
+   Purpose : Enterprise Dashboard Styling
+   Notes   : Tailwind extended safely, no utility overrides
+===================================================== */
+
+/* =====================================================
+   ROOT DESIGN TOKENS
+===================================================== */
+:root {
+  --gojek-green: #00AA13;
+  --gojek-dark: #00880d;
+  --ui-bg-soft: #F6F7F9;
+  --ui-border-soft: rgba(0,0,0,0.08);
+}
+
+/* =====================================================
+   MISSING TAILWIND UTILITY (build tailwind.css ini hasil
+   purge lama, `sm:flex` tidak pernah ke-generate). Class ini
+   HANYA dipakai di Devanning/devanning_module_ta.php &
+   devanning_module_ta_history.php (action bar Move/Download,
+   Filter/Download) — aman, tidak dipakai menu lain.
+===================================================== */
+@media (min-width: 640px) {
+  .sm\:flex { display: flex; }
+}
+
+/* =====================================================
+   MISSING TAILWIND UTILITY — .flex-col-reverse (unconditional, tanpa
+   media query) HARUS didefinisikan SEBELUM blok @media (min-width:1024px)
+   di bawah ini. Alasan: .flex-col-reverse dan .lg\:flex-row sama-sama
+   1 class (spesifisitas sama), jadi kalau dua-duanya aktif (di layar
+   desktop, media query-nya kena juga), yang MENANG adalah yang posisinya
+   PALING BELAKANG di file CSS ini — bukan soal media query mana yang
+   "lebih spesifik". Kalau .flex-col-reverse ditaruh SETELAH blok
+   lg:flex-row, dia akan menang terus di desktop juga (bug nyata yang
+   sempat kejadian — tombol Rescan/Submit di SuppDevanning/fill_in_module.php
+   tetap ke-stack vertikal walau sudah di layar lebar). Dipakai di form
+   Scan Fill In: mobile ditumpuk (Submit di atas, Rescan di bawah),
+   desktop sejajar berdampingan (lg:flex-row menang karena didefinisikan
+   belakangan). */
+.flex-col-reverse { flex-direction: column-reverse; }
+
+/* =====================================================
+   MISSING TAILWIND UTILITY (sama seperti di atas — build
+   tailwind.css ini hasil purge lama, kelas berikut belum
+   ke-generate). HANYA dipakai di filter bar
+   Devanning/pulling_container_history.php &
+   Devanning/devanning_module_history.php — aman, tidak
+   dipakai menu lain.
+===================================================== */
+@media (min-width: 1024px) {
+  .lg\:flex-row { flex-direction: row; }
+  .lg\:items-center { align-items: center; }
+  .lg\:flex-none { flex: none; }
+  .lg\:w-\[160px\] { width: 160px; }
+  .lg\:w-\[150px\] { width: 150px; }
+}
+
+/* =====================================================
+   MISSING TAILWIND UTILITY (sama alasan seperti blok di atas —
+   build tailwind.css ini hasil purge lama, kelas berikut belum
+   pernah ke-generate). Dipakai di SuppDevanning/fill_in_module.php
+   & assets/js/fill-in-module.js — kolom Devanning Time/Address/
+   Fill in Time dirender 2x (mobile early-position pakai .lg\:hidden,
+   desktop late-position pakai .hidden + .lg\:table-cell) supaya
+   posisinya beda antara mobile & desktop di tabel yang sama.
+===================================================== */
+@media (min-width: 1024px) {
+  .lg\:table-cell { display: table-cell; }
+}
+
+/* =====================================================
+   MISSING TAILWIND UTILITY (sama alasan seperti blok di atas).
+   Dipakai di SuppDevanning/fill_in_module.php — sejajarkan tombol
+   Rescan & Submit ke pojok kanan di desktop. (.flex-col-reverse-nya
+   didefinisikan di atas dekat blok lg:flex-row — lihat catatan di sana.)
+===================================================== */
+@media (min-width: 1024px) {
+  .lg\:justify-end { justify-content: flex-end; }
+}
+
+/* =====================================================
+   COLOR HELPERS
+===================================================== */
+.bg-gojek { background-color: var(--gojek-green); }
+.text-gojek { color: var(--gojek-green); }
+
+/* =====================================================
+   ADDITIONAL COLOR HELPERS
+===================================================== */
+/* BLUE (DATA / LIST) */
+.text-blue-ui { color: #2563EB; }
+.bg-blue-ui { background-color: #EFF6FF; }
+
+/* PURPLE (HISTORY / LOG) */
+.text-purple-ui { color: #7C3AED; }
+.bg-purple-ui { background-color: #F5F3FF; }
+
+/* ORANGE (TRANSACTION) */
+.text-orange-ui { color: #EA580C; }
+.bg-orange-ui { background-color: #FFF7ED; }
+
+/* CYAN (MATRIX / ANALYTICS) */
+.text-cyan-ui { color: #0891B2; }
+.bg-cyan-ui { background-color: #ECFEFF; }
+
+/* PINK (TA RESTORE ROWS) */
+.row-ta-restore { background-color: #fce7f3 !important; color: #9d174d !important; font-weight: 600; }
+.row-ta-restore:hover { background-color: #fbcfe8 !important; }
+
+/* =====================================================
+   MISSING TAILWIND UTILITY (build tailwind.css ini hasil
+   purge lama, kelas pink belum pernah ke-generate). Dipakai
+   di Devanning/devanning_module_ta.php (assets/js/devanning-module-ta.js)
+   untuk menandai module/renban pengganti (TA) yang sudah
+   ter-upload — aman, tidak dipakai menu lain.
+===================================================== */
+.text-pink-700 { color: #be185d; }
+.bg-pink-100 { background-color: #fce7f3; }
+
+/* =====================================================
+   NAV ACTIVE EFFECT
+===================================================== */
+.nav-active {
+  font-weight: 900;
+  transform: translateY(-2px);
+}
+
+.nav-active i {
+  transform: scale(1.12);
+}
+
+/* =====================================================
+   BOTTOM NAV BASE
+===================================================== */
+.bottom-nav a {
+  color: #9CA3AF;
+  transition: all .18s ease;
+}
+
+.bottom-nav a span {
+  color: #111827;
+}
+
+.bottom-nav a i {
+  transition: all .18s ease;
+}
+
+/* =====================================================
+   NAV BLUE THEME (UNPACKING)
+===================================================== */
+.nav-blue i {
+  color: #2563EB;
+}
+
+.bottom-nav .nav-blue.nav-active {
+  background: rgba(37,99,235,0.10);
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+
+.bottom-nav .nav-blue.nav-active i {
+  color: #1D4ED8;
+}
+
+.bottom-nav .nav-blue.nav-active span {
+  color: #020617;
+  font-weight: 900;
+}
+
+/* =====================================================
+   NAV CYAN THEME (TAPPING)
+===================================================== */
+.nav-cyan i {
+  color: #0891B2;
+}
+
+.bottom-nav .nav-cyan.nav-active {
+  background: rgba(8,145,178,0.10);
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+
+.bottom-nav .nav-cyan.nav-active i {
+  color: #0E7490;
+}
+
+.bottom-nav .nav-cyan.nav-active span {
+  color: #020617;
+  font-weight: 900;
+}
+
+/* =====================================================
+   NAV ORANGE THEME (OVERFLOW MODULE)
+===================================================== */
+
+.nav-orange i {
+  color: #EA580C;
+}
+
+.bottom-nav .nav-orange.nav-active {
+  background: rgba(234,88,12,0.12);
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+
+.bottom-nav .nav-orange.nav-active i {
+  color: #C2410C;
+}
+
+.bottom-nav .nav-orange.nav-active span {
+  color: #020617;
+  font-weight: 900;
+}
+
+/* =====================================================
+   NAV HOVER EFFECT
+===================================================== */
+.bottom-nav a:hover i {
+  transform: scale(1.08);
+}
+
+.bottom-nav a:hover span {
+  opacity: .85;
+}
+
+/* =====================================================
+   BASE
+===================================================== */
+body {
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+  background: var(--ui-bg-soft);
+  overscroll-behavior-y: none;
+  /* REMOVE isolation: isolate (menyebabkan modal tenggelam) */
+}
+
+/* =====================================================
+   MICRO INTERACTION
+===================================================== */
+.btn-haptic:active { transform: scale(0.96); }
+
+/* =====================================================
+   LAYOUT SYSTEM
+===================================================== */
+@media (min-width: 1024px) {
+  .main-content { margin-left: 280px; }
+}
+
+/* =====================================================
+   SIDEBAR – MENU SYSTEM
+===================================================== */
+.menu-parent {
+  color: #6B7280;
+  background: transparent;
+  transition: background .2s ease, color .2s ease;
+}
+
+.menu-parent:hover {
+  background: #F9FAFB;
+  color: #111827;
+}
+
+.menu-dropdown-active {
+  background: #ECFDF3;
+  border-radius: 1rem;
+  padding: .25rem;
+}
+
+.menu-child-active {
+  background: #D1FAE5;
+  color: var(--gojek-green);
+  font-weight: 700;
+}
+
+/* =====================================================
+   SIDEBAR BRAND
+===================================================== */
+.sidebar-brand {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: 0 1.5rem;
+  background: linear-gradient(180deg,#0F1F17,#132C20 50%,#0B1A14);
+  box-shadow:
+    inset 0 -1px 0 rgba(255,255,255,.06),
+    0 2px 8px rgba(0,0,0,.35);
+}
+
+.sidebar-brand-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: .75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg,#00E676,#00AA13);
+  box-shadow:
+    0 6px 18px rgba(0,170,19,.6),
+    inset 0 1px 0 rgba(255,255,255,.35);
+}
+
+.sidebar-brand-icon i {
+  color: #0B1A14;
+  font-size: 18px;
+}
+
+.sidebar-brand-text {
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: .04em;
+  color: white;
+}
+
+.sidebar-brand-text span { color: #00E676; }
+
+/* =====================================================
+   SLIDING SIDEBAR – DESKTOP
+===================================================== */
+/* Sliding Sidebar */
+#sidebar {
+    width: 280px;
+    transform: translateX(0);
+    transition: transform .3s ease-in-out;
+}
+
+#sidebar.closed {
+    transform: translateX(-100%);
+}
+
+/* Default mobile: tidak ada sidebar */
+#mainContent {
+    margin-left: 0;
+    transition: margin-left .3s ease-in-out;
+}
+
+/* Desktop (lg: ≥1024px) */
+@media (min-width: 1024px) {
+    #mainContent {
+        margin-left: 280px;
+    }
+    #mainContent.full {
+        margin-left: 0 !important;
+    }
+}
+
+/* Matikan semua transition di halaman saat load pertama */
+.no-transition * {
+    transition: none !important;
+}
+
+/* =====================================================
+   APP HEADER
+===================================================== */
+.app-header {
+  background: linear-gradient(180deg,#1F3D2B,#1A3526 35%,#14291E 70%,#0F1F17);
+  border-bottom: 1px solid #0B3B28;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.08),
+    inset 0 -1px 0 rgba(0,0,0,.45),
+    0 6px 20px rgba(0,0,0,.35);
+  min-height: 64px;
+  transition: none !important;
+}
+
+.app-header-title {
+  color: #ECFDF5;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: .02em;
+}
+
+.app-header-subtitle {
+  color: #A7F3D0;
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.app-header-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: .75rem;
+  border: 2px solid rgba(255,255,255,.9);
+}
+
+.app-header-logout {
+  background: #fff;
+  color: #14532d;
+  font-size: .75rem;
+  font-weight: 800;
+  padding: .5rem 1rem;
+  border-radius: 9999px;
+  transition: background .2s ease, transform .15s ease;
+}
+
+.app-header-logout:hover { background: #ECFDF5; }
+
+/* =====================================================
+   TABLE – HEADER
+===================================================== */
+/* 🛡️ Font & tampilan header tabel SERAGAM — GLOBAL, tidak perlu opt-in
+   lewat class apapun (permintaan owner: "samain jenis font header
+   tabelnya... buat global saja di ingat saat ada pembuatan baru juga
+   tabelnya fontnya seragamin"). Awalnya cuma berlaku kalau <thead> pakai
+   class .table-head-modern/.table-head-static — tapi ternyata BANYAK
+   tabel (mis. Freeloc Module) pakai <thead> POLOS tanpa class sama
+   sekali, atau <tr>-nya pakai ukuran beda (mis. Fill in Module pernah
+   pakai "text-sm"/14px padahal standarnya "text-[10px]"/10px) — hasilnya
+   kelihatan beda-beda padahal harusnya seragam. Sekarang dikunci LANGSUNG
+   di element selector "thead"/"thead th" (bukan digantung ke class
+   tertentu) supaya OTOMATIS berlaku ke SEMUA tabel di SEMUA menu,
+   TERMASUK tabel baru ke depannya — tidak perlu diingat-ingat manual lagi,
+   tidak peduli class/ukuran apa yang kebetulan ditulis di <thead>/<tr>-nya
+   (declared langsung di th = bukan inherited = otomatis menang). Class
+   .table-head-modern/.table-head-static masih boleh dipakai (mis. buat
+   border-bottom atau opt-out sticky di bawah) tapi TIDAK WAJIB lagi demi
+   tampilan seragam ini. Ukuran mobile (9px, lihat @media max-width:640px
+   di bawah) TETAP beda sendiri & menang lewat !important — ini baseline
+   desktop/default. */
+thead {
+  border-bottom: 2px solid rgba(0,0,0,.12);
+}
+
+thead th {
+  background: linear-gradient(to bottom,#FCFCFD,#F4F6F8);
+  color: #6B7280;
+  letter-spacing: .14em;
+  font-weight: 800;
+  font-size: 10px;
+  text-transform: uppercase;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,.08);
+  /* position:relative (bukan cuma di @media min-width:1024px punya sticky)
+     — divider garis kolom (::after di bawah, th:not(:last-child)) butuh
+     ancestor positioned supaya anchor-nya benar; tanpa ini di lebar
+     641-1023px (tablet, tidak kena sticky desktop maupun restrukturisasi
+     mobile) dividernya salah tempat. Di >=1024px, position:sticky dari
+     media query di bawah menimpa ini (masih sama-sama "positioned"). */
+  position: relative;
+}
+
+/* 🛡️ Opt-out eksplisit (tidak nempel) buat tabel yang headernya kebetulan
+   nabrak elemen lain kalau ikut nempel. Per 2026-10-08 TIDAK ada halaman
+   yang pakai class ini lagi (permintaan owner: "pastikan semua tabel...
+   semuanya Freeze Panes" — Fill in Module, Fill in Module History & Module
+   TA Data yang dulu pakai class ini sudah dipindah ke .table-head-modern,
+   karena kotak scroll internal yang baru di atas menghilangkan alasan
+   collide yang dulu jadi alasan class ini dibuat). Class-nya TETAP
+   dipertahankan di sini (bukan dihapus) buat jaga-jaga kalau ke depannya
+   ada tabel baru yang genuinely butuh opt-out serupa. */
+.table-head-static th {
+  position: static !important;
+}
+
+/* 🛡️ Freeze Top Row Header (permintaan owner, SEMUA tabel di SEMUA menu,
+   KHUSUS tampilan desktop — ditegaskan ulang: "tambahkan scroll di dalam
+   tabelnya sehingga Freeze Top Row Header labelnya tetap terlihat", BUKAN
+   cuma nempel ke atas viewport pas scroll satu halaman penuh).
+
+   2 bagian, SENGAJA satu paket dalam 1 media query (lg breakpoint Tailwind,
+   1024px, dipakai konsisten di app ini) supaya tidak ada rentang lebar
+   (mis. tablet 641-1023px) yang dapat sticky TANPA kotak scroll-nya —
+   kombinasi itu yang bikin header malah collide/ketutupan .app-header:
+
+   1) ".overflow-x-auto:has(table)" — wrapper tabel yang SUDAH dipakai
+      KONSISTEN di hampir semua halaman tabel se-app ini (awalnya cuma buat
+      scroll horizontal) DITAMBAH tinggi terbatas + scroll vertikal SENDIRI,
+      supaya tabelnya jadi kotak mandiri ala "Freeze Panes" Excel: header
+      selalu kelihatan, isinya yang discroll, bukan seluruh halaman.
+      ":has(table)" scoping-nya PENTING — cuma wrapper yang BENERAN isinya
+      tabel yang kena, ".overflow-x-auto" buat elemen LAIN (mis. baris
+      tombol/chip horizontal) tidak ikut kesentuh. Modal (scroll kotak
+      sendiri lewat class/style lain) tidak pakai ".overflow-x-auto" jadi
+      otomatis tidak kena, tetap seperti sebelumnya.
+   2) thead th jadi sticky top:0 — relatif ke kotak scroll di atas (SCROLL
+      CONTAINER TERDEKAT-nya tabel itu sendiri), BUKAN ke viewport, jadi
+      TIDAK collide sama .app-header (header hijau tua tiap halaman) walau
+      sama-sama top:0 — keduanya "nempel" ke scroll container yang BEDA.
+      .table-head-static (aturan di atas) TETAP opt-out eksplisit buat
+      tabel yang headernya kebetulan nabrak elemen lain kalau ikut nempel
+      (mis. search bar, lihat Fill in Module). Background gradient-nya
+      sendiri sudah dikunci universal di blok "thead th" di atas (bagian
+      font seragam) — otomatis jadi fallback opaque juga di sini, baris
+      body yang discroll tidak "tembus" keliatan di balik teks header.
+
+   Di bawah 1024px (tablet & mobile): TIDAK dapat kotak scroll maupun
+   sticky sama sekali — balik ke perilaku asal (scroll bareng 1 halaman,
+   header tidak nempel), sesuai permintaan "khusus desktop" & biar tidak
+   ada rentang lebar yang setengah-setengah. @media (max-width:640px) di
+   bawah (restrukturisasi layout mobile per-tabel) tidak diutak-atik. */
+@media (min-width: 1024px) {
+  .overflow-x-auto:has(table) {
+    max-height: 64vh;
+    overflow-y: auto;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+}
+
+/* 🛡️ FIX bug "header tabel kelihatan melayang" (tajam/tidak ikut blur) pas
+   ada modal konfirmasi (mis. "Tandai T/A?") kebuka di atasnya. Akar
+   masalah: backdrop-blur modal (class "backdrop-blur-sm" di overlay-nya)
+   gagal nge-blur elemen yang position:sticky DAN ada di dalam ancestor
+   overflow:auto (kotak scroll Freeze Header di atas) — browser nge-render
+   elemen sticky begini di compositing layer terpisah yang tidak ikut
+   kesampling sama backdrop-filter, biarpun z-index modal (100) jauh lebih
+   tinggi dari z-index thead th (30) dan SEHARUSNYA nutup di atasnya.
+   Solusi: matikan sticky SEMENTARA begitu ada modal yang lagi kebuka —
+   dideteksi murni lewat CSS ":has()", tanpa perlu ubah JS modal manapun.
+   Modal di app ini TIDAK semua pakai konvensi toggle yang sama persis —
+   3 pola ditemukan: (1) class "hidden" (PALING UMUM, mis. taModal), (2)
+   class "opacity-0 pointer-events-none" (modal upload, mis. uploadModal
+   di halaman ini sendiri — SELALU ada di DOM, kalau tidak dikecualikan
+   juga bikin sticky mati PERMANEN di halaman ini, bukan cuma pas modal
+   lain kebuka), (3) inline style "display:none" (mis. labelWarnModal,
+   moveCycleModal). Ketiganya dikecualikan sekaligus di sini supaya
+   detsection "modal lagi kebuka" akurat di semua pola, bukan cuma salah
+   satu. */
+body:has(.fixed.inset-0:not(.hidden):not(.opacity-0):not([style*="display:none"])) thead th {
+  position: static !important;
+}
+
+/* 🛡️ Fill in Module & Freeloc Module (modal "Detail Module"): thead di sini
+   SENGAJA dipisah jadi <table> sendiri DI LUAR div yang scroll (bukan
+   position:sticky) — histori bug: position:sticky di <th>/<thead> tabel ini
+   pernah bikin header "mengambang" aneh (lihat komentar FIX di
+   freeloc_module.php & fill_in_module.php dekat .dtl-th/.fi-dtl-th).
+   Header-nya sendiri memang statis (table terpisah, tidak pernah discroll
+   lewat), jadi sticky di sini tidak perlu & berisiko — matikan eksplisit. */
+.dtl-th,
+.fi-dtl-th {
+  position: static !important;
+}
+
+/* Divider garis antar kolom header — universal (bukan digantung ke class
+   .table-head-modern/.table-head-static) sama alasannya dengan blok font
+   seragam di atas: biar tabel manapun (termasuk thead polos tanpa class)
+   otomatis dapat garis pemisah kolom header yang konsisten. */
+thead th:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 18%;
+  right: 0;
+  width: 1px;
+  height: 64%;
+  background: rgba(0,0,0,.15);
+}
+
+/* Header 2 baris (mis. Address -> Before/After): divider dipindah ke sisi
+   kiri kolom rowspan berikutnya supaya tingginya otomatis menyamai kolom
+   rowspan lain (No, dst), bukan cuma setinggi baris pertama saja */
+.table-head-modern th.th-no-divider::after,
+.table-head-static th.th-no-divider::after {
+  display: none;
+}
+
+.table-head-modern th.th-divider-left::before {
+  content: "";
+  position: absolute;
+  top: 18%;
+  left: 0;
+  width: 1px;
+  height: 64%;
+  background: rgba(0,0,0,.15);
+}
+
+/* =====================================================
+   TABLE BODY
+===================================================== */
+tbody td {
+  position: relative;
+}
+
+tbody td:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 15%;
+  right: 0;
+  width: 1px;
+  height: 70%;
+  background: rgba(0,0,0,.08);
+}
+
+tbody tr:hover td {
+  background: rgba(0, 47, 255, 0.06);
+}
+
+tbody tr:has(.row-check:checked) td {
+  background: rgba(0, 60, 255, 0.12);
+  font-weight: 700;
+}
+
+tbody tr:has(.row-check:checked) td:first-child {
+  box-shadow: inset 4px 0 0 var(--gojek-green);
+}
+
+/* =====================================================
+   MOBILE STICKY COLUMN
+===================================================== */
+@media (max-width: 768px) {
+  .table-scroll {
+    overflow-x: auto;
+  }
+}
+
+/* =====================================================
+   CHECKBOX (2026-10-29, permintaan user): yang dicentang SELALU hijau di
+   semua menu. Banyak checkbox tanpa class warna / pakai accent-blue-600
+   (tidak ada di tailwind.css) -> tampil biru bawaan browser. Specificity
+   rendah: inline style accent-color tetap menang.
+   .check-col (Pulling Container / Devanning Module): checkbox di tengah
+   kolom -- dulu th px-6 & td px-4 bikin posisi header & baris tidak lurus.
+===================================================== */
+input[type="checkbox"] { accent-color: #16a34a; }
+.check-col { text-align: center; }
+
+/* =====================================================
+   MOBILE: sembunyikan kolom checkbox biar semua kolom
+   muat 1 layar (Pulling Container & Devanning Module)
+===================================================== */
+@media (max-width: 640px) {
+  .check-col {
+    display: none !important;
+  }
+}
+
+/* =====================================================
+   MOBILE: tabel Pulling Container, Devanning Module,
+   Pulling Container History & Devanning Module History
+   — pola sama seperti Module TA List / Module TA List
+   History: lebar kolom tetap (px) + geser horizontal,
+   supaya rapi & tidak ada baris yang tinggi tidak beraturan
+   akibat teks Remark/Detail Proses yang panjang.
+===================================================== */
+@media (max-width: 640px) {
+  .pc-table,
+  .dm-table,
+  .pch-table,
+  .dmh-table {
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto;
+  }
+
+  /* Baris di-set h-[56px] (fixed, buat desktop) — di mobile bikin
+     gap kosong besar antar baris karena konten sudah dipadatkan.
+     Kembalikan tinggi baris mengikuti konten. */
+  .pc-table tbody tr,
+  .dm-table tbody tr,
+  .pch-table tbody tr,
+  .dmh-table tbody tr {
+    height: auto !important;
+  }
+
+  .pc-table th,
+  .pc-table td,
+  .dm-table th,
+  .dm-table td,
+  .pch-table th,
+  .pch-table td,
+  .dmh-table th,
+  .dmh-table td {
+    padding: 6px 6px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+  }
+
+  .pc-table thead th,
+  .dm-table thead th,
+  .pch-table thead th,
+  .dmh-table thead th {
+    font-size: 9px !important;
+    letter-spacing: 0 !important;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  /* Kolom teks bebas (Detail Proses, Remark) — TIDAK wrap ke bawah supaya
+     tinggi baris tetap seragam. Kalau teksnya panjang, kolom melebar ke
+     samping (nowrap, table-layout:auto sudah handle ini) — geser horizontal. */
+
+  /* Pulling Container: Action(2) Container No(3) Renban No(4) Status(5) Exporter(6) Detail Proses(7) Remark(8)
+     🛡️ FIX (permintaan owner, kolom baru "Container No" ditambah setelah
+     Action): semua nth-child di bawah digeser +1 dari sebelumnya. */
+  .pc-table th:nth-child(2), .pc-table td:nth-child(2) { width: 100px; min-width: 100px; }
+  .pc-table th:nth-child(3), .pc-table td:nth-child(3) { width: 95px;  min-width: 95px; }
+  .pc-table th:nth-child(4), .pc-table td:nth-child(4) { width: 75px;  min-width: 75px; }
+  /* Status disingkat (PxP-Mdl/PxP/Mdl/Skid/Reg) di mobile — kolom dipepetin
+     sekecil mungkin (padding kiri-kanan ditipiskan) supaya pas nempel header. */
+  .pc-table th:nth-child(5), .pc-table td:nth-child(5) { width: 48px; min-width: 48px; padding-left: 4px !important; padding-right: 4px !important; }
+  /* Qty Module disingkat jadi "Qty" (baris atas) / "Mdl" (baris bawah), kolom
+     dipepetin juga sama seperti Status. */
+  .pc-table th:nth-child(6), .pc-table td:nth-child(6) {
+    width: 30px; min-width: 30px;
+    padding: 1px 2px !important;
+    line-height: 1 !important;
+  }
+  .pc-table .qty-label-desktop { display: none !important; }
+  .pc-table .qty-label-mobile {
+    display: block !important;
+    line-height: 0.8 !important;
+    font-size: 8px !important;
+    letter-spacing: 0 !important;
+  }
+  .pc-table .qty-label-mobile span {
+    display: block !important;
+    line-height: 0.8 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .pc-table th:nth-child(7), .pc-table td:nth-child(7) { width: 100px; min-width: 100px; }
+  .pc-table th:nth-child(8), .pc-table td:nth-child(8) { width: 130px; min-width: 130px; }
+
+  /* Devanning Module: checkbox(1) Module No(2) Status(3) Exporter(4) Type Pallet(5) Detail Proses(6) Remark(7)
+     Checkbox TETAP ditampilkan di sini (beda dari tabel lain yang checkbox-nya
+     disembunyikan di mobile) — dipakai operator buat pilih module dari list
+     lalu langsung pencet Submit, tanpa perlu ketik/scan manual. */
+  .dm-table .check-col { display: table-cell !important; width: 30px !important; min-width: 30px !important; }
+  .dm-table th:nth-child(2), .dm-table td:nth-child(2) { width: 85px;  min-width: 85px; }
+  .dm-table th:nth-child(3), .dm-table td:nth-child(3) { width: 90px;  min-width: 90px; }
+  .dm-table th:nth-child(4), .dm-table td:nth-child(4) { width: 55px;  min-width: 55px; }
+  .dm-table th:nth-child(5), .dm-table td:nth-child(5) { width: 65px;  min-width: 65px; }
+  .dm-table th:nth-child(6), .dm-table td:nth-child(6) { width: 100px; min-width: 100px; }
+  .dm-table th:nth-child(7), .dm-table td:nth-child(7) { width: 130px; min-width: 130px; }
+
+  /* Pulling Container History: No(1) Renban No(2) Exporter(3) Status(4) Detail Proses(5) Remark(6) Pulling Time(7) */
+  .pch-table th:nth-child(1), .pch-table td:nth-child(1) { width: 28px;  min-width: 28px; }
+  .pch-table th:nth-child(2), .pch-table td:nth-child(2) { width: 75px;  min-width: 75px; }
+  .pch-table th:nth-child(3), .pch-table td:nth-child(3) { width: 55px;  min-width: 55px; }
+  .pch-table th:nth-child(4), .pch-table td:nth-child(4) { width: 90px;  min-width: 90px; }
+  .pch-table th:nth-child(5), .pch-table td:nth-child(5) { width: 100px; min-width: 100px; }
+  .pch-table th:nth-child(6), .pch-table td:nth-child(6) { width: 130px; min-width: 130px; }
+  .pch-table th:nth-child(7), .pch-table td:nth-child(7) { width: 105px; min-width: 105px; }
+
+  /* Devanning Module History: No(1) Renban(2) Module No(3) Exporter(4) Type Pallet(5) Status(6) Detail Proses(7) Remark(8) Devanning Time(9) */
+  .dmh-table th:nth-child(1), .dmh-table td:nth-child(1) { width: 28px;  min-width: 28px; }
+  .dmh-table th:nth-child(2), .dmh-table td:nth-child(2) { width: 65px;  min-width: 65px; }
+  .dmh-table th:nth-child(3), .dmh-table td:nth-child(3) { width: 75px;  min-width: 75px; }
+  .dmh-table th:nth-child(4), .dmh-table td:nth-child(4) { width: 55px;  min-width: 55px; }
+  .dmh-table th:nth-child(5), .dmh-table td:nth-child(5) { width: 65px;  min-width: 65px; }
+  .dmh-table th:nth-child(6), .dmh-table td:nth-child(6) { width: 85px;  min-width: 85px; }
+  .dmh-table th:nth-child(7), .dmh-table td:nth-child(7) { width: 100px; min-width: 100px; }
+  .dmh-table th:nth-child(8), .dmh-table td:nth-child(8) { width: 130px; min-width: 130px; }
+  .dmh-table th:nth-child(9), .dmh-table td:nth-child(9) { width: 105px; min-width: 105px; }
+
+  /* =====================================================
+     Module TA List History: tabel 10 kolom — terlalu banyak
+     untuk dipadatkan semua ke 1 layar tanpa jadi micro-text.
+     Solusi: 6 kolom pertama (No, Renban, Module No, Status,
+     Exporter, Type Pallet) dipas-kan pas 1 layar; sisanya
+     (Module Change, Renban Change, Completion Time, Status)
+     tinggal geser dikit ke kanan.
+  ===================================================== */
+  .tal-table {
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto;
+  }
+  .tal-table th,
+  .tal-table td {
+    padding: 6px 4px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+  }
+  .tal-table thead th {
+    font-size: 9px !important;
+    letter-spacing: 0 !important;
+    line-height: 1.2;
+  }
+
+  /* 6 kolom pertama — muat 1 layar */
+  .tal-table th:nth-child(1), .tal-table td:nth-child(1) { width: 32px; min-width: 32px; }
+  .tal-table th:nth-child(2), .tal-table td:nth-child(2) { width: 60px; min-width: 60px; }
+  .tal-table th:nth-child(3), .tal-table td:nth-child(3) { width: 62px; min-width: 62px; }
+  .tal-table th:nth-child(4), .tal-table td:nth-child(4) { width: 54px; min-width: 54px; }
+  .tal-table th:nth-child(5), .tal-table td:nth-child(5) { width: 54px; min-width: 54px; }
+  .tal-table th:nth-child(6), .tal-table td:nth-child(6) { width: 58px; min-width: 58px; }
+
+  /* Sisanya — reachable via geser horizontal */
+  .tal-table th:nth-child(7),  .tal-table td:nth-child(7)  { width: 70px; min-width: 70px; }
+  .tal-table th:nth-child(8),  .tal-table td:nth-child(8)  { width: 70px; min-width: 70px; }
+  .tal-table th:nth-child(9),  .tal-table td:nth-child(9)  { width: 90px; min-width: 90px; }
+  .tal-table th:nth-child(10), .tal-table td:nth-child(10) { width: 60px; min-width: 60px; }
+
+  /* =====================================================
+     Module TA List (mobile): 10 kolom, header 1 baris —
+     checkbox + Renban/Module No/Status (cuma BEFORE, kolom
+     After sudah dihilangkan, pola P/Lane List TA) + Type
+     Pallet + Exporter + Detail Process + Remark + TA Time +
+     Status Upload. Checkbox TETAP tampil (pilih baris buat
+     Move/Delete harus kelihatan), 4 kolom pertama muat 1
+     layar, sisanya tinggal geser ke kanan.
+  ===================================================== */
+  .dta-table {
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto;
+  }
+  .dta-table th,
+  .dta-table td {
+    padding: 8px 6px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+  }
+  .dta-table thead th {
+    font-size: 9px !important;
+    letter-spacing: 0 !important;
+    line-height: 1.2;
+  }
+  .dta-table tbody tr { height: auto !important; }
+  .dta-table .check-col { display: table-cell !important; width: 32px !important; min-width: 32px !important; }
+  .dta-table th:nth-child(2),  .dta-table td:nth-child(2)  { min-width: 64px; }
+  .dta-table th:nth-child(3),  .dta-table td:nth-child(3)  { min-width: 72px; }
+  .dta-table th:nth-child(4),  .dta-table td:nth-child(4)  { min-width: 78px; }
+  .dta-table th:nth-child(5),  .dta-table td:nth-child(5)  { min-width: 70px; }
+  .dta-table th:nth-child(6),  .dta-table td:nth-child(6)  { min-width: 64px; }
+  .dta-table th:nth-child(7),  .dta-table td:nth-child(7)  { min-width: 90px; }
+  .dta-table th:nth-child(8),  .dta-table td:nth-child(8)  { min-width: 90px; }
+  .dta-table th:nth-child(9),  .dta-table td:nth-child(9)  { min-width: 110px; }
+  .dta-table th:nth-child(10), .dta-table td:nth-child(10) { min-width: 90px; }
+
+  .action-pill {
+    padding: 4px 6px !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    gap: 2px !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
+    text-align: center;
+    width: auto;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .action-pill i {
+    font-size: 8px !important;
+  }
+}
+
+/* =====================================================
+   GLOBAL OVERLAY COMPONENTS (Toast / Confirm Modal)
+===================================================== */
+#toastContainer,
+#confirmModal,
+#renbanFinishOverlay {
+  position: fixed;
+  z-index: 2147483647; /* Max safe integer */
+}
+
+/* Jaga-jaga (redundant dgn class "inset-0" yang sudah ke-compile normal) —
+   dipasang manual juga supaya full-screen tetap terjamin walau nanti build
+   Tailwind berubah/di-purge ulang. */
+#renbanFinishOverlay {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* =====================================================
+   Z-INDEX POPUP (2026-10-29, permintaan user) -- class z-[100] / z-[110] /
+   z-[9999] / z-[10000] dipakai di popup & toast semua menu, tapi TIDAK ada
+   di build tailwind.css. Akibatnya popup tidak punya z-index: sidebar
+   (z-50) & header (z-40) tetap tajam di atas lapisan blur dan masih bisa
+   diklik waktu popup terbuka. Didefinisikan manual di sini supaya blur
+   popup menutup SELURUH layar. Urutan tetap: z-[110] (popup di atas popup)
+   di atas z-[100]; toast z-[9999] di atas popup.
+===================================================== */
+.z-\[100\]   { z-index: 100; }
+.z-\[110\]   { z-index: 110; }
+.z-\[9999\]  { z-index: 9999; }
+.z-\[10000\] { z-index: 10000; }
+
+/* =====================================================
+   UPLOAD MODAL – ALWAYS ON TOP
+===================================================== */
+#uploadModal {
+  background: rgba(0, 0, 0, 0.35) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+}
+
+/* =====================================================
+   STABILITY: Remove unwanted stacking contexts
+===================================================== */
+tbody td,
+tbody th {
+  z-index: auto !important;
+  transform: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* 🛡️ thead th SENGAJA dipisah dari aturan di atas — dulu z-index ikut
+   dipaksa "auto" di sini, dan karena rule ini !important dan dimuat
+   belakangan, nimpa z-index:30 dari Freeze Top Row Header (lihat blok
+   sticky di atas), bikin baris body yang discroll kelihatan nembus/nabrak
+   header yang lagi nempel. transform/filter/opacity tetap direset sama
+   seperti tbody (alasan stabilitas yang sama), z-index-nya TIDAK. */
+thead th {
+  transform: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* Custom for sidebar sliding */
+.-left-280 {
+  left: -280px;
+}
+
+/* =====================================================
+   MOBILE FLEXIBILITY
+===================================================== */
+@media (max-width: 420px) {
+  .mobile-title {
+    font-size: 14px !important;
+  }
+}
+
+/* =====================================================
+   KETERANGAN HALAMAN DATATABLE ("Menampilkan x - y dari z data")
+   Garis tipis di atasnya untuk SEMUA tabel (2026-11-09), sama persis dengan
+   class "border-t border-gray-100" di Admin/error_log.php -- cukup di sini,
+   tidak perlu menambah class di tiap halaman. Halaman yang sudah punya
+   border-t hasilnya identik (warna & tebal sama).
+===================================================== */
+#tableInfo {
+  border-top: 1px solid var(--color-gray-100, #f3f4f6);
+}
+
+/* =====================================================
+   HEADER (2026-11-09): judul panjang (mis. "Tapping - Module Tapping List
+   History") TIDAK boleh mendorong avatar + Logout keluar layar 340px.
+   Judul boleh turun baris (class shrink-0 di <h2> dikalahkan di sini),
+   grup kanan (avatar + Logout) dikunci lebarnya. Berlaku untuk semua
+   header standar (kiri judul | jam tengah | kanan Logout) tanpa edit file.
+===================================================== */
+.app-header > div > div:first-child {
+  min-width: 0;
+}
+.app-header > div > div:first-child h2 {
+  flex-shrink: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.app-header > div > div:last-child {
+  flex-shrink: 0;
+  margin-left: 12px;
+}

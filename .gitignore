@@ -1,0 +1,15 @@
+# Data order asli / file upload (jangan di-commit, repo public)
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+*.xls
+*.xlsx
+
+# Config lokal (password DB, dll)
+/includes/config.local.php
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
