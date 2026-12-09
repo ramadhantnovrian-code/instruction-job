@@ -185,6 +185,7 @@
     const code = String(raw || '').trim();
     resetBurst();
     if (!code || st.busy) return null;
+    if (!$('ngModal').hidden) closeModal($('ngModal'));   // scan baru -> popup NG lama ditutup
     st.busy = true;
     $('btnScan').disabled = true;
     try {
@@ -313,7 +314,9 @@
     void box.offsetWidth;
     box.classList.add('animate__zoomIn');
     ngOpenedAt = Date.now();
-    $('ngClose').focus();
+    // fokus tetap di kolom scan: scan berikutnya langsung diproses tanpa perlu tap/klik dulu
+    input.value = '';
+    input.focus({ preventScroll: true });
   }
   $('ngClose').addEventListener('click', () => closeModal($('ngModal')));
 
@@ -321,12 +324,22 @@
     if (e.key === 'Escape') {
       document.querySelectorAll('.ij-overlay:not([hidden])').forEach((m) => (m.id === 'camModal' ? stopCamera() : closeModal(m)));
     }
-    // cegah Enter dari scanner langsung menutup popup NG (beri jeda 800ms)
+    // Enter menutup popup NG (jeda 800ms supaya Enter dari scan yang salah tidak langsung menutupnya).
+    // Bila Enter berasal dari scan baru di kolom input, scan itu tetap diproses oleh handler input.
     if (e.key === 'Enter' && !$('ngModal').hidden) {
       e.preventDefault();
       if (Date.now() - ngOpenedAt > 800) closeModal($('ngModal'));
     }
   });
+
+  // Ketikan scanner yang "nyasar" (fokus sedang di tombol / popup NG / area lain) dialihkan ke kolom scan.
+  // Fokus dipindah di fase capture, jadi karakter langsung masuk ke kolom scan.
+  document.addEventListener('keydown', (e) => {
+    if (e.target === input || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+    const ngOpen = !$('ngModal').hidden;
+    const typingElsewhere = e.target.closest && e.target.closest('input, select, textarea, [contenteditable]');
+    if (ngOpen || (!anyModalOpen() && !typingElsewhere)) input.focus({ preventScroll: true });
+  }, true);
 
   // ================= ADJUST (selalu semua part) =================
   const adj = { cycle: 1, reqId: 0 };
