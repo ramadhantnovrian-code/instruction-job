@@ -93,8 +93,54 @@
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
     alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   };
   IJ.icon = (name) => `<svg class="ij-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+  // ---------- Konfirmasi (pengganti window.confirm bawaan browser) ----------
+  /**
+   * IJ.confirm({ title, message, html, okText, cancelText, icon, tone: 'warn' | 'danger' | 'info' }) -> Promise<boolean>
+   * Fokus awal di tombol Batal supaya Enter dari scanner tidak langsung menyetujui.
+   */
+  IJ.confirm = (opt = {}) => new Promise((resolve) => {
+    const tone = opt.tone || 'warn';
+    const ov = document.createElement('div');
+    ov.className = 'ij-overlay ij-confirm';
+    ov.innerHTML = `<div class="ij-modal ij-modal-confirm is-${tone}" role="alertdialog" aria-modal="true">
+        <div class="ij-modal-icon">${IJ.icon(opt.icon || (tone === 'info' ? 'history' : 'alert'))}</div>
+        <h3></h3>
+        <div class="ij-confirm-msg"></div>
+        <div class="ij-modal-actions">
+          <button type="button" class="ij-btn ij-btn-ghost" data-act="no"></button>
+          <button type="button" class="ij-btn ${tone === 'danger' ? 'ij-btn-danger' : tone === 'warn' ? 'ij-btn-warn' : 'ij-btn-primary'}" data-act="yes"></button>
+        </div>
+      </div>`;
+    ov.querySelector('h3').textContent = opt.title || 'Konfirmasi';
+    const msg = ov.querySelector('.ij-confirm-msg');
+    if (opt.html) msg.innerHTML = opt.html; else msg.textContent = opt.message || '';
+    ov.querySelector('[data-act="no"]').textContent = opt.cancelText || 'Batal';
+    ov.querySelector('[data-act="yes"]').textContent = opt.okText || 'Ya';
+    const prevActive = document.activeElement;
+    const done = (val) => {
+      document.removeEventListener('keydown', onKey, true);
+      ov.remove();
+      if (!document.querySelector('.ij-overlay:not([hidden])')) document.body.classList.remove('ij-lock');
+      if (prevActive && prevActive.focus) prevActive.focus({ preventScroll: true });
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); }
+    };
+    ov.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) done(b.dataset.act === 'yes');
+      else if (e.target === ov) done(false);
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(ov);
+    document.body.classList.add('ij-lock');
+    ov.querySelector('[data-act="no"]').focus();
+  });
 
   // ---------- Toast ----------
   IJ.toast = (msg, type = 'info', ms = 2600) => {

@@ -370,21 +370,43 @@ function ij_cycle_rows(PDO $db, array $pt, ?array $upload, int $seqStart, bool $
     if (!$rows) {
         throw new IjUserError('SEQ ' . $seqStart . ' tidak ada di data upload aktif (SEQ ' . $upload['seq_first'] . '–' . $upload['seq_last'] . ').');
     }
-    $offset = ((int)$rows[0]['row_no'] - 1) % $n;
+    $anchor = $aligned ? ij_grid_anchor($db, $upload) : ['row' => 1, 'seq' => (int)$upload['seq_first']];
+    $offset = ((((int)$rows[0]['row_no'] - $anchor['row']) % $n) + $n) % $n;
     if ($aligned && $offset !== 0) {
         $st = $db->prepare('SELECT seq FROM ij_order WHERE upload_id = ? AND row_no = ?');
         $st->execute([$upload['id'], (int)$rows[0]['row_no'] - $offset]);
         $prev = $st->fetchColumn();
         $st->execute([$upload['id'], (int)$rows[0]['row_no'] - $offset + $n]);
         $next = $st->fetchColumn();
-        throw new IjUserError('SEQ ' . $seqStart . ' bukan awal cycle (1 cycle = ' . $n . ' SEQ, dihitung dari SEQ ' . $upload['seq_first'] . '). '
-            . 'Pilih SEQ ' . $prev . ($next !== false ? ' atau ' . $next : '') . '.');
+        $pick = array_values(array_filter([$prev, $next], fn($x) => $x !== false));
+        throw new IjUserError('SEQ ' . $seqStart . ' bukan awal cycle (1 cycle = ' . $n . ' SEQ, dihitung dari SEQ ' . $anchor['seq'] . ').'
+            . ($pick ? ' Pilih SEQ ' . implode(' atau ', $pick) . '.' : ''));
     }
     if (count($rows) < $n) {
         throw new IjUserError('Data upload aktif hanya tersisa ' . count($rows) . ' SEQ mulai SEQ ' . $seqStart
             . ' (butuh ' . $n . '). Upload data Fix Order berikutnya.');
     }
     return $rows;
+}
+
+/**
+ * Patokan pembagian cycle (kelipatan 8 SEQ) di upload aktif.
+ * Bila cycle terakhir yang berjalan/selesai ada di data ini -> ikut posisi itu, supaya upload ulang
+ * di tengah shift (file mulai dari SEQ lain) tidak menggeser pembagian cycle. Selain itu baris pertama data.
+ * @return array{row:int, seq:int}
+ */
+function ij_grid_anchor(PDO $db, array $upload): array
+{
+    $last = $db->query("SELECT seq_start FROM ij_cycle WHERE status IN ('OPEN','DONE') ORDER BY id DESC LIMIT 1")->fetchColumn();
+    if ($last !== false) {
+        $st = $db->prepare('SELECT row_no FROM ij_order WHERE upload_id = ? AND seq = ? ORDER BY row_no LIMIT 1');
+        $st->execute([$upload['id'], (int)$last]);
+        $row = $st->fetchColumn();
+        if ($row !== false) {
+            return ['row' => (int)$row, 'seq' => (int)$last];
+        }
+    }
+    return ['row' => 1, 'seq' => (int)$upload['seq_first']];
 }
 
 function ij_create_cycle(PDO $db, array $pt, ?array $upload, int $rit, int $cycle, int $seqStart, string $source): int
@@ -520,7 +542,7 @@ function ij_line_aligned(array $line): bool
     }
     foreach ($line as $l) {
         $c = $l['cycle'];
-        if (!$c || $c['status'] === 'ADJUSTED' || (int)$c['rit_no'] !== (int)$ref['rit_no']
+        if (!$c || in_array($c['status'], ['ADJUSTED', 'CANCELED'], true) || (int)$c['rit_no'] !== (int)$ref['rit_no']
             || (int)$c['cycle_no'] !== (int)$ref['cycle_no'] || (int)$c['seq_start'] !== (int)$ref['seq_start']) {
             return false;
         }
@@ -540,13 +562,150 @@ function ij_line_expected(array $line): ?array
 }
 
 // =====================================================================
-// ADJUST
+// ADJUST (dengan proteksi)
 // =====================================================================
 
 /**
+ * Part yang sudah OK discan per SEQ awal cycle untuk data upload aktif: [seq_start => [part => finished_at]].
+ * Dicocokkan per UNIT (SEQ + jam order + prod suffix unit pertama), bukan per file upload,
+ * jadi setelah upload ulang di tengah shift SEQ yang sudah disupply tetap terdeteksi.
+ */
+function ij_line_progress(PDO $db, array $upload): array
+{
+    $st = $db->prepare("SELECT c.part_type, c.upload_id, c.seq_start, c.finished_at, o.order_time, o.prod_suffix
+                        FROM ij_cycle c
+                        JOIN ij_cycle_item i ON i.cycle_id = c.id AND i.position = 1
+                        JOIN ij_order o ON o.id = i.order_id
+                        WHERE c.status = 'DONE' AND (c.upload_id = ? OR c.finished_at >= NOW() - INTERVAL 3 DAY)");
+    $st->execute([$upload['id']]);
+    $done = $st->fetchAll();
+    if (!$done) {
+        return [];
+    }
+    $q = $db->prepare('SELECT seq, order_time, prod_suffix FROM ij_order WHERE upload_id = ?');
+    $q->execute([$upload['id']]);
+    $unit = [];
+    foreach ($q->fetchAll() as $o) {
+        $unit[(int)$o['seq']] = $o['order_time'] . '|' . $o['prod_suffix'];
+    }
+    $out = [];
+    foreach ($done as $d) {
+        $seq = (int)$d['seq_start'];
+        $same = (int)$d['upload_id'] === (int)$upload['id']
+            || (isset($unit[$seq]) && $unit[$seq] === $d['order_time'] . '|' . $d['prod_suffix']);
+        if ($same && (!isset($out[$seq][$d['part_type']]) || $d['finished_at'] > $out[$seq][$d['part_type']])) {
+            $out[$seq][$d['part_type']] = $d['finished_at'];
+        }
+    }
+    return $out;
+}
+
+/** SEQ awal cycle yang sedang berjalan (bila semua part sinkron & di upload aktif). */
+function ij_line_current_seq(array $line, ?array $upload): ?int
+{
+    if (!$upload || !ij_line_aligned($line)) {
+        return null;
+    }
+    // cycle berjalan boleh dari upload lama (upload ulang di tengah shift) selama SEQ-nya ada di data aktif
+    $seq = (int)$line[0]['cycle']['seq_start'];
+    $has = ij_q('SELECT 1 FROM ij_order WHERE upload_id = ? AND seq = ? LIMIT 1', [$upload['id'], $seq])->fetchColumn();
+    return $has ? $seq : null;
+}
+
+/**
+ * Daftar SEQ awal cycle yang valid di upload aktif + statusnya:
+ *   done    = semua part sudah OK discan (tidak bisa dipilih saat adjust)
+ *   partial = sebagian part sudah OK (part itu otomatis dianggap selesai bila di-adjust ke sini)
+ *   current = posisi yang sedang berjalan
+ *   none    = belum discan
+ */
+function ij_cycle_starts(?array $upload = null, ?PDO $db = null, ?int $currentSeq = null, bool $withCurrent = true): array
+{
+    $upload = $upload ?? ij_active_upload();
+    if (!$upload) {
+        return [];
+    }
+    $db = $db ?? ij_db();
+    if ($withCurrent && $currentSeq === null) {
+        $line = [];
+        foreach (ij_part_types() as $pt) {
+            $s = ij_q('SELECT current_cycle_id FROM ij_line_state WHERE part_type = ?', [$pt['code']])->fetch();
+            $c = $s && $s['current_cycle_id'] ? ij_q('SELECT * FROM ij_cycle WHERE id = ?', [$s['current_cycle_id']])->fetch() : null;
+            $line[] = ['pt' => $pt, 'cycle' => $c ?: null];
+        }
+        $currentSeq = ij_line_current_seq($line, $upload);
+    }
+    $parts = array_keys(ij_part_types());
+    $n = ij_line_cfg()['seq_per_cycle'];
+    $progress = ij_line_progress($db, $upload);
+    $st = $db->prepare('SELECT row_no, seq, order_time FROM ij_order WHERE upload_id = ? ORDER BY row_no');
+    $st->execute([$upload['id']]);
+    $rows = $st->fetchAll();
+    $anchor = ij_grid_anchor($db, $upload);
+    $out = [];
+    for ($i = ($anchor['row'] - 1) % $n; $i + $n <= count($rows); $i += $n) {
+        $seq = (int)$rows[$i]['seq'];
+        $doneParts = array_values(array_intersect($parts, array_keys($progress[$seq] ?? [])));
+        $doneAt = $doneParts ? max(array_map(fn($p) => $progress[$seq][$p], $doneParts)) : null;
+        $status = count($doneParts) === count($parts) ? 'done' : ($seq === $currentSeq ? 'current' : ($doneParts ? 'partial' : 'none'));
+        $out[] = [
+            'seq'        => $seq,
+            'seq_end'    => (int)$rows[$i + $n - 1]['seq'],
+            'time'       => $rows[$i]['order_time'] ? substr($rows[$i]['order_time'], 0, 5) : null,
+            'status'     => $status,
+            'done_parts' => $doneParts,
+            'done_at'    => $doneAt ? date('c', strtotime($doneAt)) : null,
+        ];
+    }
+    return $out;
+}
+
+/**
+ * Cek tujuan adjust terhadap data scan:
+ *  - tujuan sudah selesai (semua part OK) -> blocked
+ *  - maju melewati cycle yang belum selesai -> skipped (wajib keterangan)
+ *  - mundur -> direction 'backward' (peringatan)
+ */
+function ij_adjust_check(PDO $db, ?array $upload, int $seqStart, ?int $currentSeq): array
+{
+    $starts = ij_cycle_starts($upload, $db, $currentSeq, false);
+    $idx = array_search($seqStart, array_column($starts, 'seq'), true);
+    if ($idx === false) {
+        return ['blocked' => null, 'target' => null, 'skipped' => [], 'direction' => null, 'current' => null];
+    }
+    $target = $starts[$idx];
+    $curIdx = $currentSeq !== null ? array_search($currentSeq, array_column($starts, 'seq'), true) : false;
+    $skipped = [];
+    $direction = 'new';
+    if ($curIdx !== false) {
+        $direction = $idx === $curIdx ? 'same' : ($idx > $curIdx ? 'forward' : 'backward');
+        if ($idx > $curIdx) {
+            for ($i = $curIdx; $i < $idx; $i++) {
+                if ($starts[$i]['status'] !== 'done') {
+                    $skipped[] = ['seq' => $starts[$i]['seq'], 'seq_end' => $starts[$i]['seq_end'], 'done_parts' => $starts[$i]['done_parts']];
+                }
+            }
+        }
+    }
+    $blocked = null;
+    if ($target['status'] === 'done') {
+        $blocked = 'SEQ ' . $target['seq'] . '–' . $target['seq_end'] . ' sudah disupply (semua part OK'
+            . ($target['done_at'] ? ' jam ' . date('H:i', strtotime($target['done_at'])) : '') . '). Pilih cycle lain supaya tidak supply dobel.';
+    }
+    return [
+        'blocked'   => $blocked,
+        'target'    => $target,
+        'skipped'   => $skipped,
+        'direction' => $direction,
+        'current'   => $curIdx !== false ? $starts[$curIdx] : null,
+    ];
+}
+
+/**
  * Set RIT / CYCLE / SEQ awal untuk SEMUA part sekaligus (selalu sinkron).
- * SEQ awal wajib awal cycle (kelipatan 8 baris dari SEQ pertama data upload).
- * Cycle lama yang belum selesai ditutup sebagai ADJUSTED. Setelah ini maju otomatis.
+ * Proteksi: SEQ wajib awal cycle, cycle yang sudah selesai tidak bisa dipilih,
+ * melompati cycle yang belum discan wajib isi keterangan.
+ * Part yang sudah OK di cycle tujuan langsung dianggap selesai (tidak disupply dua kali).
  */
 function ij_adjust(int $rit, int $cycle, int $seqStart, string $reason = ''): void
 {
@@ -563,49 +722,117 @@ function ij_adjust(int $rit, int $cycle, int $seqStart, string $reason = ''): vo
     if ($seqStart < 0 || $seqStart > 65535) {
         throw new IjUserError('SEQ awal tidak valid.');
     }
+    $reason = trim($reason);
     ij_tx(function (PDO $db) use ($rit, $cycle, $seqStart, $reason) {
         $upload = ij_active_upload();
         $line = ij_line_lock($db);
         // validasi dulu (SEQ ada, awal cycle, data cukup) sebelum mengubah apa pun
         ij_cycle_rows($db, $line[0]['pt'], $upload, $seqStart, true);
+        $chk = ij_adjust_check($db, $upload, $seqStart, ij_line_current_seq($line, $upload));
+        if ($chk['blocked']) {
+            throw new IjUserError($chk['blocked']);
+        }
+        if ($chk['skipped'] && $reason === '') {
+            throw new IjUserError(count($chk['skipped']) . ' cycle belum discan akan dilewati. Isi keterangan alasan adjust.');
+        }
+        $progress = ij_line_progress($db, $upload)[$seqStart] ?? [];
+        $batch = bin2hex(random_bytes(8));
         foreach ($line as $l) {
             $pt = $l['pt'];
             $old = $l['cycle'];
             $newId = ij_create_cycle($db, $pt, $upload, $rit, $cycle, $seqStart, 'ADJUST');
+            if (isset($progress[$pt['code']])) {
+                // part ini sudah pernah OK di cycle ini -> langsung selesai, lanjut ke part berikutnya
+                $db->prepare("UPDATE ij_cycle SET status = 'DONE', started_at = ?, finished_at = ?, closed_at = NOW() WHERE id = ?")
+                    ->execute([$progress[$pt['code']], $progress[$pt['code']], $newId]);
+                $db->prepare("UPDATE ij_cycle_item SET status = 'DONE', supplied_at = ? WHERE cycle_id = ?")->execute([$progress[$pt['code']], $newId]);
+            }
             if ($old && $old['status'] === 'OPEN') {
                 $db->prepare("UPDATE ij_cycle SET status = 'ADJUSTED', closed_at = NOW() WHERE id = ?")->execute([$old['id']]);
             }
             ij_set_state($db, $pt['code'], $newId);
-            $db->prepare('INSERT INTO ij_adjust_log (part_type, old_cycle_id, old_rit, old_cycle, old_seq_start, old_done,
+            $db->prepare('INSERT INTO ij_adjust_log (batch_id, part_type, old_cycle_id, old_rit, old_cycle, old_seq_start, old_done,
                             new_cycle_id, new_rit, new_cycle, new_seq_start, reason, client_ip)
-                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute([
-                    $pt['code'], $old['id'] ?? null, $old['rit_no'] ?? null, $old['cycle_no'] ?? null, $old['seq_start'] ?? null,
+                    $batch, $pt['code'], $old['id'] ?? null, $old['rit_no'] ?? null, $old['cycle_no'] ?? null, $old['seq_start'] ?? null,
                     $old ? ($old['status'] === 'DONE' ? 1 : 0) : null, $newId, $rit, $cycle, $seqStart,
                     $reason !== '' ? mb_substr($reason, 0, 255) : null, ij_client_ip(),
                 ]);
         }
+        // semua part tujuan ternyata sudah selesai tidak mungkin (diblok di atas)
     });
 }
 
-/** Daftar SEQ awal cycle yang valid di upload aktif (untuk pilihan adjust & print). */
-function ij_cycle_starts(?array $upload = null): array
+/**
+ * Info adjust terakhir yang masih bisa dibatalkan:
+ * batch adjust paling baru, belum dibatalkan, posisi masih di hasil adjust itu,
+ * belum ada scan OK sesudahnya, dan posisi sebelumnya masih ada.
+ */
+function ij_undo_info(?PDO $db = null): ?array
 {
-    $upload = $upload ?? ij_active_upload();
-    if (!$upload) {
-        return [];
+    $db = $db ?? ij_db();
+    $last = $db->query('SELECT batch_id FROM ij_adjust_log ORDER BY id DESC LIMIT 1')->fetchColumn();
+    if (!$last) {
+        return null;
     }
-    $n = ij_line_cfg()['seq_per_cycle'];
-    $rows = ij_q('SELECT row_no, seq, order_time FROM ij_order WHERE upload_id = ? ORDER BY row_no', [$upload['id']])->fetchAll();
-    $out = [];
-    for ($i = 0; $i + $n <= count($rows); $i += $n) {
-        $out[] = [
-            'seq'     => (int)$rows[$i]['seq'],
-            'seq_end' => (int)$rows[$i + $n - 1]['seq'],
-            'time'    => $rows[$i]['order_time'] ? substr($rows[$i]['order_time'], 0, 5) : null,
-        ];
+    $st = $db->prepare('SELECT * FROM ij_adjust_log WHERE batch_id = ? ORDER BY id');
+    $st->execute([$last]);
+    $rows = $st->fetchAll();
+    $parts = ij_part_types();
+    if (count($rows) !== count($parts) || $rows[0]['undone_at'] !== null) {
+        return null;
     }
-    return $out;
+    foreach ($rows as $r) {
+        if (!$r['old_cycle_id']) {
+            return null;
+        }
+        $cur = $db->prepare('SELECT current_cycle_id FROM ij_line_state WHERE part_type = ?');
+        $cur->execute([$r['part_type']]);
+        if ((int)$cur->fetchColumn() !== (int)$r['new_cycle_id']) {
+            return null;
+        }
+        $ok = $db->prepare("SELECT COUNT(*) FROM ij_scan_log WHERE cycle_id = ? AND result = 'OK'");
+        $ok->execute([$r['new_cycle_id']]);
+        if ((int)$ok->fetchColumn() > 0) {
+            return null;
+        }
+        $old = $db->prepare('SELECT id FROM ij_cycle WHERE id = ?');
+        $old->execute([$r['old_cycle_id']]);
+        if (!$old->fetchColumn()) {
+            return null;
+        }
+    }
+    $r = $rows[0];
+    $seqEnd = fn($id) => (int)$db->query('SELECT seq_end FROM ij_cycle WHERE id = ' . (int)$id)->fetchColumn();
+    return [
+        'batch'  => $last,
+        'at'     => date('c', strtotime($r['created_at'])),
+        'from'   => ['rit' => (int)$r['new_rit'], 'cycle' => (int)$r['new_cycle'], 'seq_start' => (int)$r['new_seq_start'], 'seq_end' => $seqEnd($r['new_cycle_id'])],
+        'to'     => ['rit' => (int)$r['old_rit'], 'cycle' => (int)$r['old_cycle'], 'seq_start' => (int)$r['old_seq_start'], 'seq_end' => $seqEnd($r['old_cycle_id'])],
+    ];
+}
+
+/** Batalkan adjust terakhir: kembali persis ke posisi sebelum adjust. */
+function ij_undo_adjust(string $batch): void
+{
+    ij_tx(function (PDO $db) use ($batch) {
+        ij_line_lock($db);
+        $info = ij_undo_info($db);
+        if (!$info || $info['batch'] !== $batch) {
+            throw new IjUserError('Adjust ini tidak bisa dibatalkan lagi (sudah ada scan OK / sudah ada adjust lain / sudah dibatalkan).');
+        }
+        $st = $db->prepare('SELECT * FROM ij_adjust_log WHERE batch_id = ?');
+        $st->execute([$batch]);
+        foreach ($st->fetchAll() as $r) {
+            $db->prepare("UPDATE ij_cycle SET status = 'CANCELED', closed_at = NOW() WHERE id = ?")->execute([$r['new_cycle_id']]);
+            if ((int)$r['old_done'] === 0) {
+                $db->prepare("UPDATE ij_cycle SET status = 'OPEN', closed_at = NULL WHERE id = ? AND status = 'ADJUSTED'")->execute([$r['old_cycle_id']]);
+            }
+            ij_set_state($db, $r['part_type'], (int)$r['old_cycle_id']);
+        }
+        $db->prepare('UPDATE ij_adjust_log SET undone_at = NOW() WHERE batch_id = ?')->execute([$batch]);
+    });
 }
 
 /** Gabungkan spesifikasi semua part untuk 1 baris order (SFX, COLOR, MODEL, GRILLE, DGLOVE, BCK DOOR). */
@@ -632,8 +859,19 @@ function ij_line_columns(): array
 /** Preview isi cycle (untuk form adjust) tanpa menyimpan apapun. */
 function ij_preview_cycle(int $seqStart): array
 {
-    $rows = ij_cycle_rows(ij_db(), ij_line_cfg(), ij_active_upload(), $seqStart, true);
-    return array_map('ij_line_order_view', $rows);
+    $db = ij_db();
+    $upload = ij_active_upload();
+    $rows = ij_cycle_rows($db, ij_line_cfg(), $upload, $seqStart, true);
+    $line = [];
+    foreach (ij_part_types() as $pt) {
+        $s = ij_q('SELECT current_cycle_id FROM ij_line_state WHERE part_type = ?', [$pt['code']])->fetch();
+        $c = $s && $s['current_cycle_id'] ? ij_q('SELECT * FROM ij_cycle WHERE id = ?', [$s['current_cycle_id']])->fetch() : null;
+        $line[] = ['pt' => $pt, 'cycle' => $c ?: null];
+    }
+    return [
+        'items' => array_map('ij_line_order_view', $rows),
+        'check' => ij_adjust_check($db, $upload, $seqStart, ij_line_current_seq($line, $upload)),
+    ];
 }
 
 // =====================================================================
@@ -858,7 +1096,7 @@ function ij_state(): array
 
     // riwayat dikelompokkan per RIT/Cycle/SEQ
     $rows = ij_q('SELECT id, part_type, rit_no, cycle_no, seq_start, seq_end, item_count, status, source, ng_count, finished_at, created_at
-                  FROM ij_cycle ORDER BY id DESC LIMIT ' . (12 * count($parts)))->fetchAll();
+                  FROM ij_cycle WHERE status <> "CANCELED" ORDER BY id DESC LIMIT ' . (12 * count($parts)))->fetchAll();
     $groups = [];
     foreach ($rows as $h) {
         $key = $h['rit_no'] . '|' . $h['cycle_no'] . '|' . $h['seq_start'];
@@ -894,6 +1132,7 @@ function ij_state(): array
         'today'         => ij_today_stats(),
         'logs'          => $logs,
         'history'       => $history,
+        'undo'          => ij_undo_info($db),
     ];
 }
 

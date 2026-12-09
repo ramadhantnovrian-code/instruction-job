@@ -20,7 +20,7 @@
   const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const needFlag = !window.isSecureContext && location.protocol === 'http:';
   const btn = () => document.getElementById('btnInstall');
-  const toast = (msg, type, ms) => (window.IJ && IJ.toast ? IJ.toast(msg, type, ms) : alert(msg));
+  const toast = (msg, type, ms) => (window.IJ && IJ.toast ? IJ.toast(msg, type, ms) : console.info('[PWA]', msg));
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();

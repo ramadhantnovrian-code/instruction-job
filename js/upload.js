@@ -33,6 +33,20 @@
   $('uploadForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!fileInput.files[0]) { IJ.toast('Pilih file dulu', 'error'); return; }
+    const shiftTxt = `${fmtDate($('fDate').value)} · Shift ${$('fShift').value}`;
+    const ok = await IJ.confirm({
+      title: 'Upload & aktifkan data ini?',
+      html: `<p class="ij-confirm-file"><b>${esc(fileInput.files[0].name)}</b><br><span>${esc(shiftTxt)}</span></p>
+        <ul class="ij-confirm-list">
+          <li>Data Fix Order aktif sekarang <b>diganti</b> dengan file ini.</li>
+          <li>Data tanggal yang sama bulan lalu &amp; sebelumnya otomatis dihapus.</li>
+          <li>Setelah upload, lakukan <b>Adjust</b> di halaman Scan.</li>
+        </ul>`,
+      okText: 'Ya, upload',
+      tone: 'info',
+      icon: 'file',
+    });
+    if (!ok) return;
     const btn = $('btnUpload');
     btn.disabled = true;
     $('uploadResult').innerHTML = '';
@@ -171,6 +185,18 @@
         await loadOrders();
         $('dataTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
       } else if (a) {
+        const row = a.closest('tr');
+        const ok = await IJ.confirm({
+          title: `Aktifkan upload #${a.dataset.activate}?`,
+          html: `<p class="ij-confirm-file"><b>${esc(row.children[2].textContent)}</b><br><span>${esc(row.children[1].textContent)} · SEQ ${esc(row.children[3].textContent)}</span></p>
+            <ul class="ij-confirm-list">
+              <li>Data aktif sekarang <b>diganti</b> dengan upload ini.</li>
+              <li>Posisi scan mengikuti data ini – cek lagi lewat <b>Adjust</b>.</li>
+            </ul>`,
+          okText: 'Ya, aktifkan',
+          tone: 'warn',
+        });
+        if (!ok) return;
         await IJ.api('activate', { id: a.dataset.activate }, 'POST');
         IJ.toast(`Upload #${a.dataset.activate} diaktifkan`, 'success');
         viewId = null;

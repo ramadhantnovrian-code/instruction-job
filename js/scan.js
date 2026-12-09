@@ -23,7 +23,7 @@
     EMPTY: ['SCAN KOSONG', 'Tidak ada data'],
   };
   const SOURCE_LABEL = { scanner: 'Scanner', manual: 'Manual', camera: 'Kamera' };
-  const PART_STATUS = { OPEN: ['Berjalan', 'current'], DONE: ['OK', 'done'], ADJUSTED: ['Di-adjust', 'warn'] };
+  const PART_STATUS = { OPEN: ['Berjalan', 'current'], DONE: ['✓ OK', 'done'], ADJUSTED: ['Dilewati', 'skip'] };
 
   const input = $('scanInput');
   const anyModalOpen = () => document.querySelector('.ij-overlay:not([hidden])') !== null;
@@ -87,6 +87,7 @@
     if (upload !== undefined) st.master.upload = upload;
     renderUpload();
     renderSteps(steps, cycle);
+    renderUndo(data.undo);
 
     // ---- hero
     $('heroPart').textContent = cycle && exp ? `Scan: ${partName(exp)}` : 'Grille → Back Door';
@@ -119,7 +120,9 @@
     // ---- kanban table (gabungan kolom semua part)
     $('kanbanTitle').textContent = cycle ? `· RIT-${cycle.rit} · Cycle ${cycle.cycle}` : '';
     $('nextInfo').textContent = cycle ? `Berikutnya: RIT-${nx.rit} · Cycle ${nx.cycle} · SEQ ${nx.seq_start}` : 'Berikutnya: -';
-    $('kanbanHead').innerHTML = `<tr><th>Unit</th><th>SEQ</th>${columns.map((c) => `<th class="${c.part ? 'ij-th-part' : ''}">${esc(c.label)}${c.part ? `<small>${esc(c.part)}</small>` : ''}</th>`).join('')}<th class="ij-hide-sm">Jam Order</th></tr>`;
+    const doneParts = cycle ? steps.filter((x) => x.status === 'done').map((x) => x.code) : [];
+    const isDone = (c) => !!c.part && doneParts.includes(c.part);
+    $('kanbanHead').innerHTML = `<tr><th>Unit</th><th>SEQ</th>${columns.map((c) => `<th class="${c.part ? 'ij-th-part' : ''} ${isDone(c) ? 'is-part-done' : ''}">${esc(c.label)}${c.part ? `<small>${esc(c.part)}${isDone(c) ? ' ✓ OK' : ''}</small>` : ''}</th>`).join('')}<th class="ij-hide-sm">Jam Order</th></tr>`;
     $('kanbanBody').innerHTML = items.length
       ? items.map((r) => `
         <tr>
@@ -128,7 +131,7 @@
           ${columns.map((c) => {
             const v = r[c.key];
             const miss = c.spec && (v === null || v === undefined);
-            return `<td class="${c.spec ? 'ij-spec' : ''} ${miss ? 'is-missing' : ''}">${esc(miss ? '?' : v ?? '-')}</td>`;
+            return `<td class="${c.spec ? 'ij-spec' : ''} ${miss ? 'is-missing' : ''} ${isDone(c) ? 'is-part-done' : ''}">${esc(miss ? '?' : v ?? '-')}</td>`;
           }).join('')}
           <td class="ij-mono ij-hide-sm">${esc(r.time || '-')}</td>
         </tr>`).join('')
@@ -164,7 +167,10 @@
     $('historyHead').innerHTML = `<tr><th>Rit</th><th>Cycle</th><th>SEQ</th>${parts.map((p) => `<th>${esc(p.code)}</th>`).join('')}<th>NG</th>
       <th class="ij-hide-sm">Sumber</th><th class="ij-hide-sm">Selesai</th></tr>`;
     $('historyBody').innerHTML = rows.length
-      ? rows.map((h) => `<tr>
+      ? rows.map((h) => {
+        const st8 = parts.map((p) => h.parts[p.code]);
+        const rowCls = st8.every((x) => x === 'DONE') ? 'is-done-row' : st8.some((x) => x === 'OPEN') ? 'is-current' : st8.some((x) => x === 'DONE') ? '' : 'is-skipped';
+        return `<tr class="${rowCls}">
           <td class="ij-mono"><b>RIT-${h.rit}</b></td>
           <td class="ij-mono">${h.cycle}</td>
           <td class="ij-mono">${h.seq_start}–${h.seq_end}</td>
@@ -175,7 +181,8 @@
           <td class="ij-mono"><span class="${h.ng ? 'ij-text-ng' : ''}">${h.ng}</span></td>
           <td class="ij-hide-sm">${h.source === 'ADJUST' ? 'Adjust' : 'Auto'}</td>
           <td class="ij-mono ij-hide-sm">${IJ.fmtTime(h.finished_at)}</td>
-        </tr>`).join('')
+        </tr>`;
+      }).join('')
       : `<tr><td colspan="${parts.length + 6}" class="ij-empty">Belum ada riwayat cycle.</td></tr>`;
   }
 
@@ -342,8 +349,19 @@
     if (ngOpen || (!anyModalOpen() && !typingElsewhere)) input.focus({ preventScroll: true });
   }, true);
 
-  // ================= ADJUST (selalu semua part) =================
-  const adj = { cycle: 1, reqId: 0 };
+  // ================= ADJUST (selalu semua part, 2 langkah: pilih -> konfirmasi) =================
+  const adj = { cycle: 1, reqId: 0, check: null, confirm: false, starts: [] };
+  const posTxt = (p) => (p && p.rit ? `RIT-${p.rit} · Cycle ${p.cycle}` : 'Belum ada');
+  const START_MARK = { done: '✓ ', current: '● ', partial: '◐ ', none: '' };
+
+  function setConfirm(on) {
+    adj.confirm = on;
+    $('adjFields').hidden = on;
+    $('adjConfirm').hidden = !on;
+    $('adjCancel').textContent = on ? 'Kembali' : 'Batal';
+    $('adjSave').textContent = on ? 'Ya, ubah posisi' : 'Lanjut';
+    $('adjSave').classList.toggle('ij-btn-warn', on && !!(adj.check && adj.check.skipped.length));
+  }
 
   async function openAdjust() {
     if (!st.data) return;
@@ -352,7 +370,9 @@
     const src = cycle || (pending && pending.rit ? pending : null);
     $('adjRit').value = src ? src.rit : 1;
     adj.cycle = src ? src.cycle : 1;
+    adj.check = null;
     $('adjReason').value = '';
+    setConfirm(false);
     $('adjSeqRange').textContent = u ? `(data aktif SEQ ${u.seq_first}–${u.seq_last})` : '(belum ada data upload)';
     $('adjCycle').innerHTML = Array.from({ length: cpr() }, (_, i) => i + 1)
       .map((c) => `<button type="button" data-cycle="${c}" class="${c === adj.cycle ? 'is-active' : ''}">${c}</button>`).join('');
@@ -361,9 +381,17 @@
     openModal($('adjustModal'));
     try {
       const { starts } = await IJ.api('starts');
-      const want = src ? src.seq_start : null;
+      adj.starts = starts;
+      let want = src ? src.seq_start : null;
+      const w = starts.find((x) => x.seq === want);
+      if (!w || w.status === 'done') want = (starts.find((x) => x.status !== 'done') || {}).seq;
       sel.innerHTML = starts.length
-        ? starts.map((x) => `<option value="${x.seq}" ${x.seq === want ? 'selected' : ''}>SEQ ${x.seq} – ${x.seq_end}</option>`).join('')
+        ? starts.map((x) => {
+          const note = x.status === 'done' ? ' · sudah disupply'
+            : x.status === 'current' ? ' · posisi sekarang'
+              : x.status === 'partial' ? ` · ${x.done_parts.join('+')} sudah` : '';
+          return `<option value="${x.seq}" ${x.seq === want ? 'selected' : ''} ${x.status === 'done' ? 'disabled' : ''}>${START_MARK[x.status]}SEQ ${x.seq} – ${x.seq_end}${note}</option>`;
+        }).join('')
         : '<option value="">Belum ada data upload</option>';
     } catch (err) {
       sel.innerHTML = '<option value="">Gagal memuat</option>';
@@ -384,16 +412,39 @@
   }));
   $('adjSeq').addEventListener('change', previewAdjust);
 
+  /** Peringatan hasil cek server (cycle dilewati / mundur / sebagian part sudah OK). */
+  function checkNotes(ck) {
+    const out = [];
+    if (!ck) return out;
+    if (ck.blocked) out.push(['err', ck.blocked]);
+    if (ck.skipped.length) {
+      out.push(['warn', `<b>${ck.skipped.length} cycle belum discan akan dilewati:</b> `
+        + ck.skipped.map((x) => `SEQ ${x.seq}–${x.seq_end}${x.done_parts.length ? ` (${x.done_parts.join('+')} sudah)` : ''}`).join(', ')
+        + '. Keterangan wajib diisi.']);
+    }
+    if (ck.direction === 'backward') out.push(['info', 'Posisi <b>mundur</b> dari posisi sekarang. Pastikan unit di line memang belum disupply.']);
+    if (ck.target && ck.target.status === 'partial') {
+      out.push(['info', `${ck.target.done_parts.join(' + ')} untuk cycle ini sudah OK → langsung lanjut scan part berikutnya (tidak disupply dua kali).`]);
+    }
+    return out;
+  }
+  const notesHtml = (notes) => notes.map(([t, m]) => `<p class="ij-adj-${t === 'err' ? 'err' : t === 'warn' ? 'warn' : 'info'}">${IJ.icon(t === 'info' ? 'history' : 'alert')} <span>${m}</span></p>`).join('');
+
   async function previewAdjust() {
     const seq = $('adjSeq').value;
     const box = $('adjPreview');
+    adj.check = null;
+    $('adjReasonNote').textContent = '(opsional)';
     if (!/^\d+$/.test(seq)) { box.innerHTML = '<p class="ij-muted">Pilih SEQ awal untuk melihat isi cycle.</p>'; return; }
     const id = ++adj.reqId;
     try {
       const res = await IJ.api('preview', { seq });
       if (id !== adj.reqId) return;
+      adj.check = res.check;
+      if (res.check.skipped.length) $('adjReasonNote').textContent = '(wajib – ada cycle dilewati)';
       const specCols = res.columns.filter((c) => c.spec);
-      box.innerHTML = `<p class="ij-adj-ok">${IJ.icon('check')} Cycle berisi SEQ <b>${res.items[0].seq}–${res.items[res.items.length - 1].seq}</b></p>
+      box.innerHTML = notesHtml(checkNotes(res.check))
+        + `<p class="ij-adj-ok">${IJ.icon('check')} Cycle berisi SEQ <b>${res.items[0].seq}–${res.items[res.items.length - 1].seq}</b></p>
         <div class="ij-adj-items">${res.items.map((r, i) => `<span><small>${i + 1}</small><b>${r.seq}</b><em>${esc(r.prod_suffix || '')}</em><em>${esc(specCols.map((c) => r[c.key] ?? '?').join(' · '))}</em></span>`).join('')}</div>`;
     } catch (err) {
       if (id !== adj.reqId) return;
@@ -401,8 +452,43 @@
     }
   }
 
+  function showConfirm() {
+    const ck = adj.check;
+    const { cycle, pending } = st.data;
+    const cur = cycle || (pending && pending.rit ? pending : null);
+    const t = ck.target;
+    const rit = parseInt($('adjRit').value, 10);
+    const reason = $('adjReason').value.trim();
+    $('adjConfirm').innerHTML = `
+      <p class="ij-adj-ask">Pastikan posisi baru sudah benar</p>
+      <div class="ij-adj-cmp">
+        <div><small>Sekarang</small><b>${esc(posTxt(cur))}</b><span>${cur && cur.seq_start ? `SEQ ${cur.seq_start}${cur.seq_end ? '–' + cur.seq_end : ''}` : '-'}</span></div>
+        <i aria-hidden="true">→</i>
+        <div class="is-new"><small>Baru</small><b>RIT-${rit} · Cycle ${adj.cycle}</b><span>SEQ ${t.seq}–${t.seq_end}</span></div>
+      </div>
+      ${notesHtml(checkNotes(ck).filter(([k]) => k !== 'err'))}
+      <p class="ij-muted ij-adj-reason">Keterangan: ${reason ? esc(reason) : '-'}</p>`;
+    setConfirm(true);
+    $('adjSave').focus();
+  }
+
   $('adjustForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const ck = adj.check;
+    if (!adj.confirm) {
+      // langkah 1: validasi lalu tampilkan konfirmasi
+      if (!/^[1-9]\d{0,2}$/.test($('adjRit').value)) { IJ.toast('RIT harus 1 – 999.', 'error'); $('adjRit').focus(); return; }
+      if (!ck || !ck.target) { IJ.toast('Pilih SEQ awal cycle yang valid.', 'error'); return; }
+      if (ck.blocked) { IJ.toast(ck.blocked, 'error', 5000); return; }
+      if (ck.skipped.length && !$('adjReason').value.trim()) {
+        IJ.toast('Ada cycle yang dilewati. Isi keterangan alasan adjust.', 'error', 4500);
+        $('adjReason').focus();
+        return;
+      }
+      showConfirm();
+      return;
+    }
+    // langkah 2: simpan
     const btn = $('adjSave');
     btn.disabled = true;
     try {
@@ -417,12 +503,46 @@
       const c = data.cycle;
       IJ.toast(`Semua part: RIT-${c.rit} Cycle ${c.cycle} · SEQ ${c.seq_start}–${c.seq_end}`, 'success', 3500);
     } catch (err) {
-      IJ.toast(err.message, 'error', 4500);
+      IJ.toast(err.message, 'error', 5000);
+      setConfirm(false);
+      previewAdjust();
     } finally {
       btn.disabled = false;
     }
   });
+  $('adjCancel').addEventListener('click', () => { if (adj.confirm) setConfirm(false); else closeModal($('adjustModal')); });
   $('adjustModal').querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($('adjustModal'))));
+
+  // ================= BATALKAN ADJUST =================
+  function renderUndo(undo) {
+    $('undoBar').hidden = !undo;
+    if (!undo) return;
+    $('undoText').innerHTML = `Adjust ${IJ.fmtTime(undo.at)} ke <b>${esc(posTxt(undo.from))}</b> (SEQ ${undo.from.seq_start}). Salah? Kembali ke ${esc(posTxt(undo.to))} · SEQ ${undo.to.seq_start}.`;
+  }
+  $('btnUndo').addEventListener('click', async () => {
+    const u = st.data && st.data.undo;
+    if (!u) return;
+    const ok = await IJ.confirm({
+      title: 'Batalkan adjust?',
+      html: `<div class="ij-adj-cmp">
+          <div><small>Sekarang</small><b>${esc(posTxt(u.from))}</b><span>SEQ ${u.from.seq_start}–${u.from.seq_end}</span></div>
+          <i aria-hidden="true">→</i>
+          <div class="is-new"><small>Kembali ke</small><b>${esc(posTxt(u.to))}</b><span>SEQ ${u.to.seq_start}–${u.to.seq_end}</span></div>
+        </div>`,
+      okText: 'Ya, batalkan',
+      cancelText: 'Tidak',
+      tone: 'warn',
+    });
+    if (!ok) { focusInput(); return; }
+    try {
+      apply(await IJ.api('undo', { batch: u.batch }, 'POST'));
+      IJ.toast(`Adjust dibatalkan → ${posTxt(u.to)} · SEQ ${u.to.seq_start}`, 'success', 4000);
+    } catch (err) {
+      IJ.toast(err.message, 'error', 5000);
+      loadState();
+    }
+    focusInput();
+  });
   $('btnAdjust').addEventListener('click', openAdjust);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-open-adjust]')) openAdjust(); });
 

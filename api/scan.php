@@ -8,6 +8,7 @@
  * GET  ?action=preview&seq=501                 -> preview isi cycle untuk form adjust
  * POST action=scan    {code, source}           -> validasi scan (QR "GDG|1" lalu "BDT|1")
  * POST action=adjust  {rit, cycle, seq_start, reason} -> semua part sekaligus
+ * POST action=undo    {batch}                  -> batalkan adjust terakhir (selama belum ada scan OK)
  * POST action=upload  (multipart: file, shift_date, shift) -> import Fix Order
  * GET  ?action=uploads                         -> riwayat upload
  * GET  ?action=orders[&id=]                    -> isi data upload (default: aktif)
@@ -77,7 +78,12 @@ try {
             respond(['ok' => true, 'starts' => ij_cycle_starts()]);
 
         case 'preview':
-            respond(['ok' => true, 'items' => ij_preview_cycle(int_param($in, 'seq')), 'columns' => ij_line_columns()]);
+            respond(['ok' => true] + ij_preview_cycle(int_param($in, 'seq')) + ['columns' => ij_line_columns()]);
+
+        case 'undo':
+            require_post();
+            ij_undo_adjust((string)($in['batch'] ?? ''));
+            respond(ij_state());
 
         case 'scan':
             require_post();

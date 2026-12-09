@@ -23,6 +23,11 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <button type="button" class="ij-btn ij-btn-primary" id="btnAdjust"><?= ij_icon('sliders') ?><span>Adjust Rit / Cycle / SEQ</span></button>
       <a href="upload.php" class="ij-btn ij-btn-ghost"><?= ij_icon('upload') ?><span>Upload</span></a>
     </div>
+    <div class="ij-undo" id="undoBar" hidden>
+      <?= ij_icon('history') ?>
+      <span id="undoText">-</span>
+      <button type="button" class="ij-btn ij-btn-ghost" id="btnUndo">Batalkan Adjust</button>
+    </div>
   </div>
 </section>
 
@@ -134,6 +139,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <button type="button" class="ij-icon-btn ij-icon-btn-dark" data-close><?= ij_icon('x') ?></button>
     </div>
 
+    <div id="adjFields">
     <div class="ij-adj-grid">
       <div class="ij-field">
         <label for="adjRit">RIT</label>
@@ -158,15 +164,19 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
     <div class="ij-adj-preview" id="adjPreview"></div>
 
     <div class="ij-field">
-      <label for="adjReason">Keterangan <em class="ij-muted">(opsional)</em></label>
+      <label for="adjReason">Keterangan <em class="ij-muted" id="adjReasonNote">(opsional)</em></label>
       <input id="adjReason" type="text" maxlength="200" class="ij-input" placeholder="mis. awal shift 1 / koreksi urutan">
     </div>
 
     <p class="ij-hint">Berlaku untuk <b>semua part</b> (Grille &amp; Back Door selalu sinkron). Cycle yang sedang berjalan ditutup (status <b>ADJUSTED</b>) lalu dibuat cycle baru dari SEQ awal. Setelah itu progres maju otomatis: cycle 1 → 2 → rit berikutnya.</p>
+    </div>
+
+    <!-- langkah 2: konfirmasi -->
+    <div class="ij-adj-confirm" id="adjConfirm" hidden></div>
 
     <div class="ij-modal-actions">
-      <button type="button" class="ij-btn ij-btn-ghost" data-close>Batal</button>
-      <button type="submit" class="ij-btn ij-btn-primary" id="adjSave">Simpan</button>
+      <button type="button" class="ij-btn ij-btn-ghost" id="adjCancel">Batal</button>
+      <button type="submit" class="ij-btn ij-btn-primary" id="adjSave">Lanjut</button>
     </div>
   </form>
 </div>

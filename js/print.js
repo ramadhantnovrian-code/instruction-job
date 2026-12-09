@@ -11,6 +11,7 @@
   let size = 'md';
   let master = null;
   let orders = [];
+  let starts = [];   // SEQ awal cycle yang valid (dari server, sama dengan pilihan Adjust)
 
   const cfg = () => master && master.part_types[0];
   /** Part yang diprint (Semua part = urutan scan: GDG lalu BDT). */
@@ -26,7 +27,7 @@
     const seq = parseInt($('kSeq').value, 10);
     const count = Math.max(1, Math.min(40, parseInt($('kCount').value, 10) || 1));
     let idx = orders.findIndex((o) => o.seq === seq);
-    if (!Number.isFinite(rit) || rit < 1 || idx < 0 || idx % p.seq_per_cycle !== 0) return [];
+    if (!Number.isFinite(rit) || rit < 1 || idx < 0 || !starts.some((x) => x.seq === seq)) return [];
     const out = [];
     for (let k = 0; k < count; k++) {
       const items = orders.slice(idx, idx + p.seq_per_cycle);
@@ -130,12 +131,8 @@
     const p = cfg();
     if (!p) return;
     $('kCycle').innerHTML = Array.from({ length: p.cycles_per_rit }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
-    const n = p.seq_per_cycle;
-    const opts = [];
-    for (let i = 0; i + n <= orders.length; i += n) {
-      opts.push(`<option value="${orders[i].seq}">${orders[i].seq} – ${orders[i + n - 1].seq}</option>`);
-    }
-    $('kSeq').innerHTML = opts.join('') || '<option value="">Belum ada data</option>';
+    $('kSeq').innerHTML = starts.map((x) => `<option value="${x.seq}">${x.status === 'done' ? '✓ ' : x.status === 'current' ? '● ' : ''}${x.seq} – ${x.seq_end}</option>`).join('')
+      || '<option value="">Belum ada data</option>';
   }
   function useCurrent() {
     const s = master && master.summary[master.part_types[0].code];
@@ -159,7 +156,8 @@
 
   (async function init() {
     try {
-      const [m, o] = await Promise.all([IJ.api('master'), IJ.api('orders')]);
+      const [m, o, st8] = await Promise.all([IJ.api('master'), IJ.api('orders'), IJ.api('starts')]);
+      starts = st8.starts;
       master = m;
       orders = o.orders;
       const u = o.upload;
