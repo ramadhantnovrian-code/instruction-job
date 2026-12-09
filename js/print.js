@@ -1,58 +1,21 @@
-/* Instruction Job – halaman Print QR (label SEQ & kanban cycle) */
+/* Instruction Job – halaman Print QR (label cycle & kanban cycle)
+ * Isi QR = nomor cycle saja ("1" / "2"). 1 cycle = 8 SEQ (8 unit mobil).
+ */
 (function () {
   'use strict';
 
   const $ = (id) => document.getElementById(id);
   const esc = IJ.esc;
-  const MAX_LABELS = 300;
   let mode = 'label';
   let size = 'md';
   let master = null;
   let orders = [];
 
   const pt = () => master && master.part_types.find((p) => p.code === $('fPart').value);
-  const qrText = (seq) => ($('fWithPart').checked ? `${$('fPart').value}|${seq}` : String(seq));
-  const specCols = () => (pt() ? pt().columns : []);
+  const qrText = (cycleNo) => String(cycleNo);
 
-  // ---------- label SEQ ----------
-  function labelRows() {
-    let a = parseInt($('fFrom').value, 10);
-    let b = parseInt($('fTo').value, 10);
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return [];
-    let ia = orders.findIndex((o) => o.seq === a);
-    let ib = orders.findIndex((o) => o.seq === b);
-    if (ia < 0 || ib < 0) return [];
-    if (ia > ib) [ia, ib] = [ib, ia];
-    return orders.slice(ia, Math.min(ib + 1, ia + MAX_LABELS));
-  }
-
-  function renderLabels() {
-    const p = pt();
-    const rows = labelRows();
-    const specs = specCols().filter((c) => c.spec);
-    $('contentPreview').textContent = rows.length ? qrText(rows[0].seq) : '-';
-    $('previewCount').textContent = rows.length ? `· ${rows.length} label` : '';
-    const sheet = $('sheet');
-    sheet.className = `ij-label-sheet size-${size}`;
-    if (!rows.length) {
-      sheet.innerHTML = `<p class="ij-empty">${orders.length ? 'Isi range SEQ yang ada di data aktif.' : 'Belum ada data Fix Order aktif.'}</p>`;
-      return;
-    }
-    sheet.innerHTML = rows.map((o) => `
-      <div class="ij-label">
-        <div class="ij-label-qr">${QR.toSVG(qrText(o.seq), { ecl: 'M', margin: 2 })}</div>
-        <div class="ij-label-info">
-          <span class="ij-label-tag">#${p.sheet_no} SEQ</span>
-          <b class="ij-label-cycle">${o.seq}</b>
-          <span class="ij-label-name">${esc(o.prod_suffix || '-')} · ${esc(o.mdl || '')}</span>
-          <span class="ij-label-no">${esc(specs.map((c) => o[c.key] ?? '?').join(' · '))}</span>
-          <span class="ij-label-seq">${esc(p.name)}</span>
-        </div>
-      </div>`).join('');
-  }
-
-  // ---------- kanban cycle ----------
-  function kanbanCycles() {
+  /** Proyeksi cycle mulai RIT/Cycle/SEQ awal – sama dengan logika maju otomatis di server. */
+  function cycles() {
     const p = pt();
     if (!p) return [];
     let rit = parseInt($('kRit').value, 10);
@@ -77,32 +40,51 @@
     return out;
   }
 
-  function renderKanban() {
+  const emptyMsg = () => (orders.length ? 'SEQ awal tidak ada di data aktif / data kurang dari 1 cycle (8 SEQ).' : 'Belum ada data Fix Order aktif.');
+
+  // ---------- label cycle ----------
+  function renderLabels(list) {
     const p = pt();
-    const cycles = kanbanCycles();
-    const cols = specCols();
-    $('contentPreview').textContent = cycles.length ? qrText(cycles[0].items[0].seq) : '-';
-    $('previewCount').textContent = cycles.length ? `· ${cycles.length} kanban` : '';
+    const sheet = $('sheet');
+    sheet.className = `ij-label-sheet size-${size}`;
+    sheet.innerHTML = list.map((c) => {
+      const first = c.items[0];
+      const last = c.items[c.items.length - 1];
+      return `<div class="ij-label">
+        <div class="ij-label-qr">${QR.toSVG(qrText(c.cyc), { ecl: 'M', margin: 2 })}</div>
+        <div class="ij-label-info">
+          <span class="ij-label-tag">#${p.sheet_no} · RIT-${c.rit} · CYCLE</span>
+          <b class="ij-label-cycle">${c.cyc}</b>
+          <span class="ij-label-name">${esc(p.name)}</span>
+          <span class="ij-label-no">SEQ ${first.seq}–${last.seq} · ${c.items.length} unit</span>
+          <span class="ij-label-seq">${esc(first.time || '')}${first.time ? '–' : ''}${esc(last.time || '')}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ---------- kanban cycle (seperti kanban kertas) ----------
+  function renderKanban(list) {
+    const p = pt();
+    const cols = p.columns;
+    const half = Math.ceil(p.seq_per_cycle / 2);
     const sheet = $('sheet');
     sheet.className = 'ij-label-sheet ij-kanban-sheet';
-    if (!cycles.length) {
-      sheet.innerHTML = `<p class="ij-empty">${orders.length ? 'SEQ awal tidak ada / data kurang dari 1 cycle.' : 'Belum ada data Fix Order aktif.'}</p>`;
-      return;
-    }
-    const half = Math.ceil(p.seq_per_cycle / 2);
-    sheet.innerHTML = cycles.map((c) => {
+    sheet.innerHTML = list.map((c) => {
       const seqs = c.items.map((o) => o.seq);
       return `<div class="ij-kb">
         <div class="ij-kb-title">#${p.sheet_no}. ${esc(p.name)}</div>
-        <div class="ij-kb-head"><b>RIT-${c.rit}</b><span>CYCLE</span></div>
-        <div class="ij-kb-big">${c.cyc}</div>
+        <div class="ij-kb-head"><b>RIT-${c.rit}</b><span>PALLET / CYCLE</span></div>
+        <div class="ij-kb-mid">
+          <div class="ij-kb-big">${c.cyc}</div>
+          <div class="ij-kb-qrbig">${QR.toSVG(qrText(c.cyc), { ecl: 'M', margin: 1 })}<small>Scan: ${esc(qrText(c.cyc))}</small></div>
+        </div>
         <table class="ij-kb-seqs"><tr>${seqs.slice(0, half).map((s) => `<td>${s}</td>`).join('')}</tr><tr>${seqs.slice(half).map((s) => `<td>${s}</td>`).join('')}</tr></table>
         <table class="ij-kb-table">
-          <thead><tr><th>SEQ</th>${cols.map((x) => `<th>${esc(x.label)}</th>`).join('')}<th>QR</th></tr></thead>
+          <thead><tr><th>SEQ</th>${cols.map((x) => `<th>${esc(x.label)}</th>`).join('')}</tr></thead>
           <tbody>${c.items.map((o) => `<tr>
             <td><b>${o.seq}</b></td>
             ${cols.map((x) => { const v = o[x.key]; return `<td class="${x.key === 'mdl' && v === 'SUV' ? 'is-inv' : ''}">${esc(v ?? (x.spec ? '?' : '-'))}</td>`; }).join('')}
-            <td class="ij-kb-qr">${QR.toSVG(qrText(o.seq), { ecl: 'M', margin: 1 })}</td>
           </tr>`).join('')}</tbody>
         </table>
       </div>`;
@@ -110,8 +92,16 @@
   }
 
   function render() {
-    if (mode === 'label') renderLabels();
-    else renderKanban();
+    const list = cycles();
+    $('contentPreview').textContent = list.length ? qrText(list[0].cyc) : '-';
+    $('previewCount').textContent = list.length ? `· ${list.length} ${mode === 'label' ? 'label' : 'kanban'}` : '';
+    if (!list.length) {
+      $('sheet').className = 'ij-label-sheet';
+      $('sheet').innerHTML = `<p class="ij-empty">${emptyMsg()}</p>`;
+      return;
+    }
+    if (mode === 'label') renderLabels(list);
+    else renderKanban(list);
   }
 
   // ---------- form events ----------
@@ -126,7 +116,7 @@
     $('sizeSeg').querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('is-active', x === b));
     render();
   }));
-  ['fFrom', 'fTo', 'fWithPart', 'kRit', 'kCycle', 'kSeq', 'kCount'].forEach((id) => $(id).addEventListener('input', render));
+  ['kRit', 'kCycle', 'kSeq', 'kCount'].forEach((id) => $(id).addEventListener('input', render));
   $('fPart').addEventListener('change', () => { fillCycleSelect(); useCurrent(); render(); });
   $('kUseCurrent').addEventListener('click', () => { useCurrent(); render(); });
 
@@ -137,7 +127,7 @@
   }
   function useCurrent() {
     const s = master && master.summary[$('fPart').value];
-    if (s && s.rit) {
+    if (s && s.rit && s.seq_start) {
       $('kRit').value = s.rit;
       $('kCycle').value = s.cycle;
       $('kSeq').value = s.seq_start;
@@ -150,7 +140,7 @@
 
   $('printForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!(mode === 'label' ? labelRows().length : kanbanCycles().length)) { IJ.toast('Data belum valid', 'error'); return; }
+    if (!cycles().length) { IJ.toast('Data belum valid', 'error'); return; }
     render();
     window.print();
   });
@@ -164,10 +154,6 @@
       $('dataHint').textContent = u
         ? `Data aktif: ${u.shift_date.split('-').reverse().join('-')} Shift ${u.shift} · SEQ ${u.seq_first}–${u.seq_last}`
         : 'Belum ada data Fix Order aktif. Upload dulu.';
-      if (orders.length) {
-        $('fFrom').value = orders[0].seq;
-        $('fTo').value = orders[Math.min(7, orders.length - 1)].seq;
-      }
       fillCycleSelect();
       useCurrent();
     } catch (err) {

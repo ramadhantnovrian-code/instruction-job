@@ -26,7 +26,7 @@ ij_layout_start('print', 'Print QR Label & Kanban');
     <?php endif; ?>
 
     <div class="ij-seg" role="tablist">
-      <button type="button" class="is-active" data-mode="label">Label SEQ</button>
+      <button type="button" class="is-active" data-mode="label">Label Cycle</button>
       <button type="button" data-mode="kanban">Kanban Cycle</button>
     </div>
 
@@ -39,48 +39,27 @@ ij_layout_start('print', 'Print QR Label & Kanban');
       </select>
     </div>
 
-    <!-- mode label -->
-    <div class="ij-field-row" data-show="label">
+    <div class="ij-field-row">
       <div class="ij-field">
-        <label for="fFrom">Dari SEQ</label>
-        <input id="fFrom" type="number" min="0" class="ij-input">
+        <label for="kRit">Mulai RIT</label>
+        <input id="kRit" type="number" min="1" max="999" value="1" class="ij-input">
       </div>
       <div class="ij-field">
-        <label for="fTo">Sampai SEQ</label>
-        <input id="fTo" type="number" min="0" class="ij-input">
+        <label for="kCycle">Cycle</label>
+        <select id="kCycle" class="ij-input"></select>
       </div>
     </div>
-
-    <!-- mode kanban -->
-    <div data-show="kanban" hidden>
-      <div class="ij-field-row">
-        <div class="ij-field">
-          <label for="kRit">Mulai RIT</label>
-          <input id="kRit" type="number" min="1" max="999" value="1" class="ij-input">
-        </div>
-        <div class="ij-field">
-          <label for="kCycle">Cycle</label>
-          <select id="kCycle" class="ij-input"></select>
-        </div>
+    <div class="ij-field-row">
+      <div class="ij-field">
+        <label for="kSeq">SEQ awal</label>
+        <input id="kSeq" type="number" min="0" class="ij-input">
       </div>
-      <div class="ij-field-row">
-        <div class="ij-field">
-          <label for="kSeq">SEQ awal</label>
-          <input id="kSeq" type="number" min="0" class="ij-input">
-        </div>
-        <div class="ij-field">
-          <label for="kCount">Jumlah cycle</label>
-          <input id="kCount" type="number" min="1" max="40" value="2" class="ij-input">
-        </div>
+      <div class="ij-field">
+        <label for="kCount">Jumlah cycle</label>
+        <input id="kCount" type="number" min="1" max="40" value="2" class="ij-input">
       </div>
-      <button type="button" class="ij-link-btn ij-link-pri" id="kUseCurrent">↺ Pakai posisi scan saat ini</button>
     </div>
-
-    <label class="ij-switch">
-      <input type="checkbox" id="fWithPart" checked>
-      <span class="ij-switch-ui"></span>
-      <span><b>Sertakan kode part di QR</b><small>Isi QR jadi <code>PART|SEQ</code> → salah ambil label part lain langsung ditolak.</small></span>
-    </label>
+    <button type="button" class="ij-link-btn ij-link-pri" id="kUseCurrent">↺ Pakai posisi scan saat ini</button>
 
     <div class="ij-field" data-show="label">
       <label>Ukuran label</label>
@@ -92,7 +71,7 @@ ij_layout_start('print', 'Print QR Label & Kanban');
     </div>
 
     <div class="ij-qr-content">
-      <small>Contoh isi QR</small>
+      <small>Isi QR (nomor cycle)</small>
       <code id="contentPreview">-</code>
     </div>
 

@@ -42,12 +42,12 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
 
       <div class="ij-hero-body">
         <div class="ij-hero-cycle">
-          <div class="ij-cycle-label">Supply SEQ</div>
-          <div class="ij-cycle-num" id="heroSeq">---</div>
-          <p class="ij-hero-of">urutan <b id="heroPos">-</b> dari <b id="heroTotal">8</b> · <span id="heroRange">SEQ -</span></p>
+          <div class="ij-cycle-label">Scan label cycle</div>
+          <div class="ij-cycle-num" id="heroCycle">-</div>
+          <p class="ij-hero-of"><b id="heroRitTxt">RIT -</b> · <span id="heroRange">SEQ -</span> · <b id="heroUnits">0</b> unit</p>
         </div>
         <div class="ij-ring" id="ring" style="--p:0">
-          <div><b id="ringPct">0/8</b><small>SEQ cycle</small></div>
+          <div><b id="ringPct">-/2</b><small>cycle di rit</small></div>
         </div>
       </div>
 
@@ -62,19 +62,19 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <!-- Scan box -->
       <form class="ij-scanbox" id="scanForm" autocomplete="off">
         <label for="scanInput" class="ij-scan-label">
-          <span class="ij-pulse"></span> Siap scan label SEQ
+          <span class="ij-pulse"></span> Siap scan label cycle
           <em class="ij-src" id="inputMode" hidden></em>
         </label>
         <div class="ij-scan-row">
           <div class="ij-scan-input">
             <?= ij_icon('scan') ?>
-            <input id="scanInput" type="text" inputmode="text" placeholder="Scan atau ketik SEQ" maxlength="64">
+            <input id="scanInput" type="text" inputmode="text" placeholder="Scan label cycle (1 / 2)" maxlength="64">
             <kbd>Enter</kbd>
           </div>
           <button type="submit" class="ij-btn ij-btn-primary" id="btnScan"><?= ij_icon('check') ?><span>Proses</span></button>
           <button type="button" class="ij-btn ij-btn-dark" id="btnCamera" title="Scan pakai kamera"><?= ij_icon('camera') ?><span>Kamera</span></button>
         </div>
-        <p class="ij-hint">Scan SEQ sesuai urutan kanban. Format label <code>501</code> atau <code id="hintPart">BDT|501</code> (part ikut divalidasi). 8 SEQ selesai → otomatis lanjut cycle berikutnya.</p>
+        <p class="ij-hint">Isi QR label = nomor cycle (<code>1</code> / <code>2</code>). 1x scan OK = 1 cycle (8 unit) tersupply → otomatis lanjut ke cycle berikutnya. Salah nomor cycle langsung ditolak.</p>
       </form>
     </article>
 
@@ -96,9 +96,9 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
   <!-- Side column -->
   <aside class="ij-work-side">
     <div class="ij-stats">
-      <div class="ij-stat ij-stat-ok"><small>SEQ OK</small><b id="statOk">0</b></div>
-      <div class="ij-stat ij-stat-ng"><small>Ditolak</small><b id="statNg">0</b></div>
-      <div class="ij-stat ij-stat-left"><small>Sisa SEQ</small><b id="statLeft">0</b></div>
+      <div class="ij-stat ij-stat-ok"><small>Cycle OK hari ini</small><b id="statOk">0</b></div>
+      <div class="ij-stat ij-stat-left"><small>Unit tersupply</small><b id="statUnits">0</b></div>
+      <div class="ij-stat ij-stat-ng"><small>Ditolak hari ini</small><b id="statNg">0</b></div>
     </div>
 
     <section class="ij-card ij-log-card">
@@ -121,7 +121,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
     <table class="ij-table">
       <thead>
         <tr>
-          <th>Rit</th><th>Cycle</th><th>SEQ</th><th>Status</th><th>OK / NG</th>
+          <th>Rit</th><th>Cycle</th><th>SEQ</th><th>Status</th><th>NG</th>
           <th class="ij-hide-sm">Sumber</th><th class="ij-hide-sm">Mulai</th><th class="ij-hide-sm">Selesai</th>
         </tr>
       </thead>
@@ -186,7 +186,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
 <div class="ij-overlay" id="ngModal" hidden>
   <div class="ij-modal ij-modal-ng animate__animated">
     <div class="ij-modal-icon"><?= ij_icon('alert') ?></div>
-    <p class="ij-eyebrow" id="ngType">SALAH SEQ</p>
+    <p class="ij-eyebrow" id="ngType">SALAH CYCLE</p>
     <h3 id="ngTitle">Supply ditolak</h3>
     <div class="ij-ng-compare">
       <div><small>Discan</small><b id="ngScanned">-</b></div>
@@ -194,7 +194,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <div class="is-expect"><small>Harusnya</small><b id="ngExpected">-</b></div>
     </div>
     <p class="ij-ng-msg" id="ngMsg"></p>
-    <button type="button" class="ij-btn ij-btn-light ij-w-full" id="ngClose">Mengerti, kembalikan part <kbd>Enter</kbd></button>
+    <button type="button" class="ij-btn ij-btn-light ij-w-full" id="ngClose">Mengerti, ambil pallet yang benar <kbd>Enter</kbd></button>
   </div>
 </div>
 

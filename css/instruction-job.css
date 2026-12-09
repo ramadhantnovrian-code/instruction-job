@@ -483,8 +483,11 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
 .ij-kb-table th, .ij-kb-table td { border: .3mm solid #000; text-align: center; padding: .6mm .8mm; font-size: 3.1mm; font-family: Arial, sans-serif; }
 .ij-kb-table th { font-size: 2.4mm; background: #eee; }
 .ij-kb-table td.is-inv { background: #000; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.ij-kb-qr { width: 11mm; padding: .3mm !important; }
-.ij-kb-qr svg { width: 10mm; height: 10mm; display: block; margin: auto; }
+.ij-kb-mid { display: grid; grid-template-columns: 1fr 34mm; border: .3mm solid #000; border-top: 0; align-items: center; }
+.ij-kb-mid .ij-kb-big { border: 0; border-right: .3mm solid #000; }
+.ij-kb-qrbig { display: flex; flex-direction: column; align-items: center; gap: 1mm; padding: 2mm; }
+.ij-kb-qrbig svg { width: 28mm; height: 28mm; display: block; }
+.ij-kb-qrbig small { font-family: Arial, sans-serif; font-size: 2.6mm; }
 
 /* =====================================================
    RESPONSIVE

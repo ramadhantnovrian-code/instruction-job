@@ -13,17 +13,14 @@
   };
 
   const NG_TITLES = {
-    SKIP_SEQ: ['MELOMPATI SEQ', 'Jangan lompat urutan!'],
-    ALREADY_SUPPLIED: ['SEQ SUDAH DISUPPLY', 'SEQ ini sudah disupply!'],
-    OUT_OF_CYCLE: ['BUKAN ISI CYCLE INI', 'SEQ milik cycle lain!'],
-    NOT_IN_ORDER: ['SEQ TIDAK TERDAFTAR', 'Tidak ada di data Fix Order'],
+    WRONG_CYCLE: ['SALAH CYCLE', 'Cycle tertukar!'],
+    OUT_OF_RANGE: ['CYCLE TIDAK ADA', 'Nomor cycle di luar range'],
     PART_MISMATCH: ['PART TIDAK SESUAI', 'Label part lain!'],
     NO_CYCLE: ['BELUM ADA CYCLE', 'Lakukan adjust dulu'],
     INVALID: ['LABEL TIDAK DIKENALI', 'Format QR salah'],
     EMPTY: ['SCAN KOSONG', 'Tidak ada data'],
   };
   const SOURCE_LABEL = { scanner: 'Scanner', manual: 'Manual', camera: 'Kamera' };
-  const STATUS_LABEL = { done: 'Supplied', current: 'Next', pending: 'Waiting' };
   const CYCLE_STATUS = { OPEN: ['Berjalan', 'current'], DONE: ['Selesai', 'done'], ADJUSTED: ['Di-adjust', 'warn'] };
 
   const input = $('scanInput');
@@ -43,7 +40,7 @@
   function renderParts() {
     $('partList').innerHTML = st.master.part_types.map((p) => {
       const s = st.master.summary[p.code] || {};
-      const pct = s.item_count ? Math.round((s.done_count / s.item_count) * 100) : 0;
+      const pct = s.cycle ? Math.round((s.cycle / p.cycles_per_rit) * 100) : 0;
       const pos = s.rit ? `RIT-${s.rit} · Cycle ${s.cycle}` : 'Belum di-adjust';
       const seq = s.active ? `SEQ ${s.seq_start}–${s.seq_end}` : s.seq_start ? `Menunggu SEQ ${s.seq_start}` : '-';
       return `<button type="button" class="ij-ptype ${p.code === st.part ? 'is-active' : ''}" data-part="${esc(p.code)}">
@@ -53,7 +50,7 @@
           <small>${esc(pos)} · ${esc(seq)}</small>
           <span class="ij-bar"><i style="width:${pct}%"></i></span>
         </span>
-        <span class="ij-part-prog">${s.active ? `${s.done_count}/${s.item_count}` : '—'}</span>
+        <span class="ij-part-prog" title="Cycle OK hari ini">${s.today ? `${s.today.cycles} cyc` : '—'}</span>
       </button>`;
     }).join('');
   }
@@ -88,36 +85,35 @@
 
   function apply(data) {
     st.data = data;
-    const { part_type: pt, cycle, items, expected, pending, upload } = data;
+    const { part_type: pt, cycle, items, pending, upload, today } = data;
     if (data.summary) st.master.summary = data.summary;
     if (upload !== undefined) st.master.upload = upload;
     // sinkron ringkasan tab part
     const sm = st.master.summary[pt.code] || {};
-    if (cycle) Object.assign(sm, { rit: cycle.rit, cycle: cycle.cycle, seq_start: cycle.seq_start, seq_end: cycle.seq_end, done_count: cycle.done_count, item_count: cycle.item_count, active: true });
-    else if (pending) Object.assign(sm, { rit: pending.rit, cycle: pending.cycle, seq_start: pending.seq_start, seq_end: null, done_count: 0, active: false });
+    if (cycle) Object.assign(sm, { rit: cycle.rit, cycle: cycle.cycle, seq_start: cycle.seq_start, seq_end: cycle.seq_end, item_count: cycle.item_count, active: true, today });
+    else if (pending) Object.assign(sm, { rit: pending.rit, cycle: pending.cycle, seq_start: pending.seq_start, seq_end: null, active: false, today });
     st.master.summary[pt.code] = sm;
     renderParts();
     renderUpload();
 
     // ---- hero
     $('heroPart').textContent = `#${pt.sheet_no} ${pt.name}`;
-    $('hintPart').textContent = `${pt.code}|501`;
     $('heroRit').textContent = cycle ? `RIT-${cycle.rit}` : pending && pending.rit ? `RIT-${pending.rit}` : 'RIT -';
-    $('heroCyc').textContent = cycle ? `CYCLE ${cycle.cycle}` : pending && pending.cycle ? `CYCLE ${pending.cycle}` : 'CYCLE -';
-    const total = cycle ? cycle.item_count : pt.seq_per_cycle;
-    const done = cycle ? cycle.done_count : 0;
-    $('heroSeq').textContent = expected ? expected.seq : '---';
-    $('heroPos').textContent = expected ? expected.position : '-';
-    $('heroTotal').textContent = total;
+    $('heroCyc').textContent = cycle ? `${cycle.item_count} UNIT` : '- UNIT';
+    $('heroCycle').textContent = cycle ? cycle.cycle : '-';
+    $('heroRitTxt').textContent = cycle ? `RIT-${cycle.rit}` : 'RIT -';
     $('heroRange').textContent = cycle ? `SEQ ${cycle.seq_start}–${cycle.seq_end}` : 'SEQ -';
-    $('ring').style.setProperty('--p', Math.round((done / total) * 100));
-    $('ringPct').textContent = `${done}/${total}`;
+    $('heroUnits').textContent = cycle ? cycle.item_count : 0;
+    $('ring').style.setProperty('--p', cycle ? Math.round((cycle.cycle / pt.cycles_per_rit) * 100) : 0);
+    $('ringPct').textContent = `${cycle ? cycle.cycle : '-'}/${pt.cycles_per_rit}`;
 
-    $('heroDl').innerHTML = pt.columns.map((c) => {
-      const val = expected ? expected[c.key] : null;
-      const miss = expected && c.spec && (val === null || val === undefined);
-      return `<div class="${c.spec ? 'is-spec' : ''} ${miss ? 'is-missing' : ''}"><dt>${esc(c.label)}</dt><dd>${esc(miss ? '? belum ada master' : val ?? '-')}</dd></div>`;
-    }).join('');
+    const nx = cycle ? cycle.next : null;
+    $('heroDl').innerHTML = [
+      ['Part', `#${pt.sheet_no} ${pt.short_name}`],
+      ['SEQ cycle ini', cycle ? `${cycle.seq_start} – ${cycle.seq_end}` : '-'],
+      ['Jam order', items.length ? `${items[0].time || '-'} – ${items[items.length - 1].time || '-'}` : '-'],
+      ['Berikutnya', nx ? `RIT-${nx.rit} · Cycle ${nx.cycle}` : '-'],
+    ].map(([k, v], i) => `<div class="${i === 3 ? 'is-spec' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
     $('hero').classList.toggle('is-pending', !cycle);
     $('heroPending').hidden = !!cycle;
     if (!cycle && pending) {
@@ -128,10 +124,10 @@
     // ---- kanban table
     $('kanbanTitle').textContent = cycle ? `· #${pt.sheet_no} ${pt.name} · RIT-${cycle.rit} · Cycle ${cycle.cycle}` : '';
     $('nextInfo').textContent = cycle ? `Berikutnya: RIT-${cycle.next.rit} · Cycle ${cycle.next.cycle} · SEQ ${cycle.next.seq_start}` : 'Berikutnya: -';
-    $('kanbanHead').innerHTML = `<tr><th>#</th><th>SEQ</th>${pt.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th>Status</th><th class="ij-hide-sm">Jam Order</th><th class="ij-hide-sm">Waktu Supply</th></tr>`;
+    $('kanbanHead').innerHTML = `<tr><th>Unit</th><th>SEQ</th>${pt.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th class="ij-hide-sm">Jam Order</th></tr>`;
     $('kanbanBody').innerHTML = items.length
       ? items.map((r) => `
-        <tr class="is-${r.status}">
+        <tr>
           <td class="ij-mono ij-muted">${r.position}</td>
           <td><span class="ij-seq-pill">${r.seq}</span></td>
           ${pt.columns.map((c) => {
@@ -139,16 +135,14 @@
             const miss = c.spec && (v === null || v === undefined);
             return `<td class="${c.spec ? 'ij-spec' : ''} ${miss ? 'is-missing' : ''}">${esc(miss ? '?' : v ?? '-')}</td>`;
           }).join('')}
-          <td><span class="ij-badge is-${r.status}">${STATUS_LABEL[r.status]}</span></td>
           <td class="ij-mono ij-hide-sm">${esc(r.time || '-')}</td>
-          <td class="ij-mono ij-hide-sm">${IJ.fmtTime(r.supplied_at)}</td>
         </tr>`).join('')
-      : `<tr><td colspan="${pt.columns.length + 5}" class="ij-empty">Belum ada cycle aktif. Klik <b>Adjust</b> untuk set RIT, Cycle &amp; SEQ awal.</td></tr>`;
+      : `<tr><td colspan="${pt.columns.length + 3}" class="ij-empty">Belum ada cycle aktif. Klik <b>Adjust</b> untuk set RIT, Cycle &amp; SEQ awal.</td></tr>`;
 
     // ---- stats
-    $('statOk').textContent = cycle ? cycle.ok_count : 0;
-    $('statNg').textContent = cycle ? cycle.ng_count : 0;
-    $('statLeft').textContent = cycle ? total - done : 0;
+    $('statOk').textContent = today.cycles;
+    $('statUnits').textContent = today.units;
+    $('statNg').textContent = today.ng;
 
     renderLogs(data.logs);
     renderHistory(data.history, pt);
@@ -162,7 +156,7 @@
     $('logList').innerHTML = logs.map((l) => {
       const ok = l.result === 'OK';
       const pos = l.rit ? `RIT-${l.rit} C${l.cycle} · ` : '';
-      const title = ok ? `${pos}SEQ ${l.scanned} supplied` : `${pos}${(NG_TITLES[l.type] || ['NG'])[0]}`;
+      const title = ok ? `${pos}supplied (SEQ ${l.seq_start}+)` : `${pos}${(NG_TITLES[l.type] || ['NG'])[0]}`;
       return `<li class="${ok ? 'is-ok' : 'is-ng'}">
         <span class="ij-log-dot">${ok ? '✓' : '!'}</span>
         <div><b>${esc(title)}</b><small>${esc(l.message)}</small></div>
@@ -181,7 +175,7 @@
           <td class="ij-mono">${h.cycle}</td>
           <td class="ij-mono">${h.seq_start}–${h.seq_end}</td>
           <td><span class="ij-badge is-${cls}">${lbl}</span></td>
-          <td class="ij-mono">${h.ok}/${h.item_count} · <span class="${h.ng ? 'ij-text-ng' : ''}">${h.ng} NG</span></td>
+          <td class="ij-mono"><span class="${h.ng ? 'ij-text-ng' : ''}">${h.ng}</span></td>
           <td class="ij-hide-sm">${h.source === 'ADJUST' ? 'Adjust' : 'Auto'}</td>
           <td class="ij-mono ij-hide-sm">${IJ.fmtTime(h.started_at)}</td>
           <td class="ij-mono ij-hide-sm">${IJ.fmtTime(h.finished_at)}</td>
@@ -204,16 +198,11 @@
       if (s.result === 'OK') {
         flashHero('ok');
         const ev = s.event;
-        if (ev && ev.cycle_done) {
-          IJ.beep('done');
-          const n = ev.next;
-          IJ.toast(n.pending
-            ? `RIT-${ev.done.rit} Cycle ${ev.done.cycle} selesai! ${n.reason}`
-            : `RIT-${ev.done.rit} Cycle ${ev.done.cycle} selesai → lanjut RIT-${n.rit} Cycle ${n.cycle} (SEQ ${n.seq_start})`, n.pending ? 'error' : 'success', 5000);
-        } else {
-          IJ.beep('ok');
-          IJ.toast(`SEQ ${s.scanned} OK → lanjut SEQ ${data.expected ? data.expected.seq : '-'}`, 'success');
-        }
+        const n = ev.next;
+        IJ.beep(n.cycle === 1 && !n.pending ? 'done' : 'ok');
+        IJ.toast(n.pending
+          ? `RIT-${ev.done.rit} Cycle ${ev.done.cycle} OK! ${n.reason}`
+          : `RIT-${ev.done.rit} Cycle ${ev.done.cycle} OK → lanjut RIT-${n.rit} Cycle ${n.cycle}`, n.pending ? 'error' : 'success', 4500);
       } else {
         flashHero('ng');
         IJ.beep('ng');
@@ -311,6 +300,8 @@
     $('ngTitle').textContent = title;
     $('ngScanned').textContent = s.scanned ?? (s.code || '-');
     $('ngExpected').textContent = s.expected ?? '-';
+    $('ngScanned').previousElementSibling.textContent = s.scanned != null ? 'Discan cycle' : 'Discan';
+    $('ngExpected').previousElementSibling.textContent = 'Harusnya cycle';
     $('ngMsg').textContent = s.message;
     const m = $('ngModal');
     openModal(m);

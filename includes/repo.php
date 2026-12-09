@@ -525,23 +525,25 @@ function ij_preview_cycle(string $part, int $seqStart): array
 // =====================================================================
 
 /**
- * Format isi QR yang diterima:
- *   "501"        -> SEQ 501
- *   "BDT|501"    -> part Back Door Trim + SEQ 501 (part ikut divalidasi)
- *   "GDG|501"    -> part Grille & Door Glove + SEQ 501
+ * Isi QR label cycle = nomor cycle saja: "1" / "2".
+ * (Format lama "GDG|1" / "BDT|1" tetap diterima; kode part ikut divalidasi.)
  */
 function ij_parse_code(string $code): ?array
 {
     $code = strtoupper(trim($code));
-    if (preg_match('/^0*(\d{1,5})$/', $code, $m)) {
-        return ['part' => null, 'seq' => (int)$m[1]];
+    if (preg_match('/^0*(\d{1,3})$/', $code, $m)) {
+        return ['part' => null, 'cycle' => (int)$m[1]];
     }
-    if (preg_match('/^([A-Z]{2,5})\s*\|\s*0*(\d{1,5})$/', $code, $m)) {
-        return ['part' => $m[1], 'seq' => (int)$m[2]];
+    if (preg_match('/^([A-Z]{2,5})\s*\|\s*0*(\d{1,3})$/', $code, $m)) {
+        return ['part' => $m[1], 'cycle' => (int)$m[2]];
     }
     return null;
 }
 
+/**
+ * Scan label CYCLE. 1x scan OK = 1 cycle (8 SEQ / 8 unit) tersupply sekaligus,
+ * lalu otomatis buka cycle berikutnya.
+ */
 function ij_scan(string $part, string $code, string $source): array
 {
     $pt = ij_part_type($part);
@@ -553,85 +555,60 @@ function ij_scan(string $part, string $code, string $source): array
         ij_try_pending($db, $pt, $state);
 
         $cycle = null;
-        $items = [];
         if ($state['current_cycle_id']) {
-            $st = $db->prepare('SELECT * FROM ij_cycle WHERE id = ?');
+            $st = $db->prepare("SELECT * FROM ij_cycle WHERE id = ? AND status = 'OPEN'");
             $st->execute([$state['current_cycle_id']]);
             $cycle = $st->fetch() ?: null;
-            $st = $db->prepare('SELECT * FROM ij_cycle_item WHERE cycle_id = ? ORDER BY position');
-            $st->execute([$state['current_cycle_id']]);
-            $items = $st->fetchAll();
-        }
-        $expected = null;
-        foreach ($items as $it) {
-            if ($it['status'] === 'WAIT') {
-                $expected = $it;
-                break;
-            }
         }
 
         $parsed = ij_parse_code($code);
-        $scanned = $parsed['seq'] ?? null;
-        $expSeq = $expected ? (int)$expected['seq'] : null;
-        $cyLabel = $cycle ? 'RIT-' . $cycle['rit_no'] . ' Cycle ' . $cycle['cycle_no'] : '';
+        $scanned = $parsed['cycle'] ?? null;
+        $expCycle = $cycle ? (int)$cycle['cycle_no'] : null;
+        $max = $pt['cycles_per_rit'];
+        $cyLabel = $cycle ? 'RIT-' . $cycle['rit_no'] . ' Cycle ' . $cycle['cycle_no'] . ' (SEQ ' . $cycle['seq_start'] . '–' . $cycle['seq_end'] . ')' : '';
 
         // ---------------- PROTEKSI ----------------
         if ($code === '') {
             [$type, $msg] = ['EMPTY', 'Hasil scan kosong.'];
         } elseif ($parsed === null) {
-            [$type, $msg] = ['INVALID', 'Format label tidak dikenali: "' . $code . '".'];
+            [$type, $msg] = ['INVALID', 'Format label tidak dikenali: "' . $code . '". Isi QR harus nomor cycle (1 – ' . $max . ').'];
         } elseif ($parsed['part'] !== null && $parsed['part'] !== $pt['code']) {
             $other = ij_part_types()[$parsed['part']]['name'] ?? $parsed['part'];
             [$type, $msg] = ['PART_MISMATCH', 'Label milik ' . $other . ', bukan ' . $pt['name'] . '.'];
-        } elseif (!$cycle || !$expected) {
+        } elseif ($scanned < 1 || $scanned > $max) {
+            [$type, $msg] = ['OUT_OF_RANGE', 'Cycle ' . $scanned . ' tidak ada. 1 RIT hanya ' . $max . ' cycle (1 – ' . $max . ').'];
+        } elseif (!$cycle) {
             [$type, $msg] = ['NO_CYCLE', 'Belum ada cycle aktif untuk ' . $pt['name'] . '. Lakukan adjust / upload data dulu.'];
-        } elseif ($scanned === $expSeq) {
-            [$type, $msg] = ['OK', 'SEQ ' . $scanned . ' sesuai (' . $cyLabel . ', urutan ' . $expected['position'] . '/' . count($items) . ').'];
+        } elseif ($scanned !== $expCycle) {
+            [$type, $msg] = ['WRONG_CYCLE', 'SALAH CYCLE! Harusnya Cycle ' . $expCycle . ', yang discan Cycle ' . $scanned
+                . '. Posisi sekarang ' . $cyLabel . '.'];
         } else {
-            $inCycle = null;
-            foreach ($items as $it) {
-                if ((int)$it['seq'] === $scanned) {
-                    $inCycle = $it;
-                    break;
-                }
-            }
-            if ($inCycle && $inCycle['status'] === 'DONE') {
-                [$type, $msg] = ['ALREADY_SUPPLIED', 'SEQ ' . $scanned . ' SUDAH DISUPPLY. Harusnya SEQ ' . $expSeq . '.'];
-            } elseif ($inCycle) {
-                $skip = (int)$inCycle['position'] - (int)$expected['position'];
-                [$type, $msg] = ['SKIP_SEQ', 'MELOMPATI ' . $skip . ' SEQ! Harusnya SEQ ' . $expSeq . ', yang discan SEQ ' . $scanned . '.'];
-            } else {
-                $st = $db->prepare('SELECT 1 FROM ij_order WHERE upload_id = ? AND seq = ? LIMIT 1');
-                $st->execute([$cycle['upload_id'], $scanned]);
-                if ($st->fetch()) {
-                    [$type, $msg] = ['OUT_OF_CYCLE', 'SEQ ' . $scanned . ' bukan isi ' . $cyLabel
-                        . ' (SEQ ' . $cycle['seq_start'] . '–' . $cycle['seq_end'] . '). Harusnya SEQ ' . $expSeq . '.'];
-                } else {
-                    [$type, $msg] = ['NOT_IN_ORDER', 'SEQ ' . $scanned . ' tidak ada di data Fix Order. Harusnya SEQ ' . $expSeq . '.'];
-                }
-            }
+            [$type, $msg] = ['OK', $cyLabel . ' sesuai. ' . $cycle['item_count'] . ' unit tersupply.'];
         }
 
         $isOk = $type === 'OK';
         $event = null;
         if ($isOk) {
-            $db->prepare("UPDATE ij_cycle_item SET status = 'DONE', supplied_at = NOW() WHERE id = ?")->execute([$expected['id']]);
-            $db->prepare('UPDATE ij_cycle SET ok_count = ok_count + 1, started_at = COALESCE(started_at, NOW()) WHERE id = ?')->execute([$cycle['id']]);
-            if ((int)$expected['position'] === count($items)) {
-                $db->prepare("UPDATE ij_cycle SET status = 'DONE', finished_at = NOW(), closed_at = NOW() WHERE id = ?")->execute([$cycle['id']]);
-                $event = ['cycle_done' => true, 'done' => ['rit' => (int)$cycle['rit_no'], 'cycle' => (int)$cycle['cycle_no']],
-                          'next' => ij_open_next($db, $pt, $cycle)];
-            }
+            $db->prepare("UPDATE ij_cycle_item SET status = 'DONE', supplied_at = NOW() WHERE cycle_id = ? AND status = 'WAIT'")->execute([$cycle['id']]);
+            $db->prepare("UPDATE ij_cycle SET ok_count = ok_count + 1, status = 'DONE',
+                            started_at = COALESCE(started_at, NOW()), finished_at = NOW(), closed_at = NOW() WHERE id = ?")
+                ->execute([$cycle['id']]);
+            $event = [
+                'cycle_done' => true,
+                'done'       => ['rit' => (int)$cycle['rit_no'], 'cycle' => (int)$cycle['cycle_no'],
+                                 'seq_start' => (int)$cycle['seq_start'], 'seq_end' => (int)$cycle['seq_end']],
+                'next'       => ij_open_next($db, $pt, $cycle),
+            ];
         } elseif ($cycle) {
             $db->prepare('UPDATE ij_cycle SET ng_count = ng_count + 1 WHERE id = ?')->execute([$cycle['id']]);
         }
 
-        $db->prepare('INSERT INTO ij_scan_log (part_type, cycle_id, rit_no, cycle_no, expected_position, expected_seq,
-                        scanned_code, scanned_seq, source, result, ng_type, message, client_ip)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        $db->prepare('INSERT INTO ij_scan_log (part_type, cycle_id, rit_no, cycle_no, expected_seq,
+                        scanned_code, scanned_cycle, source, result, ng_type, message, client_ip)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([
-                $pt['code'], $cycle['id'] ?? null, $cycle['rit_no'] ?? null, $cycle['cycle_no'] ?? null,
-                $expected['position'] ?? null, $expSeq, $code, ($scanned !== null && $scanned <= 65535) ? $scanned : null,
+                $pt['code'], $cycle['id'] ?? null, $cycle['rit_no'] ?? null, $expCycle,
+                $cycle['seq_start'] ?? null, $code, ($scanned !== null && $scanned <= 255) ? $scanned : null,
                 $source, $isOk ? 'OK' : 'NG', $isOk ? null : $type, mb_substr($msg, 0, 255), ij_client_ip(),
             ]);
 
@@ -641,11 +618,20 @@ function ij_scan(string $part, string $code, string $source): array
             'message'  => $msg,
             'code'     => $code,
             'scanned'  => $scanned,
-            'expected' => $expSeq,
+            'expected' => $expCycle,
             'source'   => $source,
             'event'    => $event,
         ];
     });
+}
+
+/** Statistik hari ini per part: cycle OK, unit tersupply, scan NG. */
+function ij_today_stats(string $part): array
+{
+    $c = ij_q("SELECT COUNT(*) AS cycles, COALESCE(SUM(item_count), 0) AS units FROM ij_cycle
+               WHERE part_type = ? AND status = 'DONE' AND finished_at >= CURDATE()", [$part])->fetch();
+    $ng = ij_q("SELECT COUNT(*) FROM ij_scan_log WHERE part_type = ? AND result = 'NG' AND scanned_at >= CURDATE()", [$part])->fetchColumn();
+    return ['cycles' => (int)$c['cycles'], 'units' => (int)$c['units'], 'ng' => (int)$ng];
 }
 
 // =====================================================================
@@ -668,24 +654,14 @@ function ij_state(string $part): array
 
     $cycle = null;
     $items = [];
-    $expected = null;
     if ($state['current_cycle_id']) {
         $c = ij_q('SELECT * FROM ij_cycle WHERE id = ?', [$state['current_cycle_id']])->fetch();
-        $rows = ij_q('SELECT i.position, i.status AS item_status, i.supplied_at, o.*
+        $rows = ij_q('SELECT i.position, o.*
                       FROM ij_cycle_item i JOIN ij_order o ON o.id = i.order_id
                       WHERE i.cycle_id = ? ORDER BY i.position', [$state['current_cycle_id']])->fetchAll();
         foreach ($rows as $r) {
             $v = ij_order_view($r, $pt['code']);
             $v['position'] = (int)$r['position'];
-            $v['supplied_at'] = $r['supplied_at'] ? date('c', strtotime($r['supplied_at'])) : null;
-            if ($r['item_status'] === 'DONE') {
-                $v['status'] = 'done';
-            } elseif ($expected === null) {
-                $v['status'] = 'current';
-                $expected = $v;
-            } else {
-                $v['status'] = 'pending';
-            }
             $items[] = $v;
         }
         [$nRit, $nCyc] = ij_advance($pt, (int)$c['rit_no'], (int)$c['cycle_no']);
@@ -698,7 +674,6 @@ function ij_state(string $part): array
             'item_count' => (int)$c['item_count'],
             'ok_count'   => (int)$c['ok_count'],
             'ng_count'   => (int)$c['ng_count'],
-            'done_count' => count(array_filter($items, fn($i) => $i['status'] === 'done')),
             'source'     => $c['source'],
             'upload_id'  => (int)$c['upload_id'],
             'started_at' => $c['started_at'] ? date('c', strtotime($c['started_at'])) : null,
@@ -723,13 +698,13 @@ function ij_state(string $part): array
         }
     }
 
-    $logs = ij_q('SELECT id, rit_no, cycle_no, expected_seq, scanned_code, scanned_seq, source, result, ng_type, message, scanned_at
+    $logs = ij_q('SELECT id, rit_no, cycle_no, expected_seq, scanned_code, scanned_cycle, source, result, ng_type, message, scanned_at
                   FROM ij_scan_log WHERE part_type = ? ORDER BY id DESC LIMIT 30', [$pt['code']])->fetchAll();
     $logs = array_map(fn($l) => [
         'id' => (int)$l['id'], 'rit' => $l['rit_no'] !== null ? (int)$l['rit_no'] : null,
         'cycle' => $l['cycle_no'] !== null ? (int)$l['cycle_no'] : null,
-        'expected' => $l['expected_seq'] !== null ? (int)$l['expected_seq'] : null,
-        'code' => $l['scanned_code'], 'scanned' => $l['scanned_seq'] !== null ? (int)$l['scanned_seq'] : null,
+        'seq_start' => $l['expected_seq'] !== null ? (int)$l['expected_seq'] : null,
+        'code' => $l['scanned_code'], 'scanned' => $l['scanned_cycle'] !== null ? (int)$l['scanned_cycle'] : null,
         'source' => $l['source'], 'result' => $l['result'], 'type' => $l['ng_type'] ?? 'OK', 'message' => $l['message'],
         'at' => date('c', strtotime($l['scanned_at'])),
     ], $logs);
@@ -751,8 +726,8 @@ function ij_state(string $part): array
         'upload'    => $upload,
         'cycle'     => $cycle,
         'items'     => $items,
-        'expected'  => $expected,
         'pending'   => $pending,
+        'today'     => ij_today_stats($pt['code']),
         'logs'      => $logs,
         'history'   => $history,
     ];
@@ -763,7 +738,7 @@ function ij_summary(): array
 {
     $out = [];
     foreach (ij_part_types() as $pt) {
-        $row = ij_q('SELECT s.pending_rit, s.pending_cycle, s.pending_seq_start, c.rit_no, c.cycle_no, c.seq_start, c.seq_end, c.item_count, c.ok_count
+        $row = ij_q('SELECT s.pending_rit, s.pending_cycle, s.pending_seq_start, c.rit_no, c.cycle_no, c.seq_start, c.seq_end, c.item_count
                      FROM ij_line_state s LEFT JOIN ij_cycle c ON c.id = s.current_cycle_id WHERE s.part_type = ?', [$pt['code']])->fetch();
         $row = $row ?: [];
         $pick = function (string $cur, string $pend) use ($row): ?int {
@@ -776,9 +751,9 @@ function ij_summary(): array
             'cycle'      => $pick('cycle_no', 'pending_cycle'),
             'seq_start'  => $pick('seq_start', 'pending_seq_start'),
             'seq_end'    => isset($row['seq_end']) ? (int)$row['seq_end'] : null,
-            'done_count' => isset($row['ok_count']) ? (int)$row['ok_count'] : 0,
             'item_count' => isset($row['item_count']) ? (int)$row['item_count'] : $pt['seq_per_cycle'],
             'active'     => isset($row['rit_no']),
+            'today'      => ij_today_stats($pt['code']),
         ];
     }
     return $out;
