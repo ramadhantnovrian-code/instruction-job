@@ -40,8 +40,8 @@ ij_layout_start('upload', 'Upload Fix Order');
 
     <ol class="ij-steps">
       <li>Upload file Fix Order di awal shift.</li>
-      <li>Buka <a href="index.php">Scan Supply</a> → klik <b>Adjust</b>, set RIT, Cycle &amp; SEQ awal.</li>
-      <li>Scan SEQ sesuai urutan. 1 cycle = 8 SEQ, 1 RIT = 2 cycle, maju otomatis.</li>
+      <li>Buka <a href="index.php">Scan Supply</a> → klik <b>Adjust</b>, set RIT, Cycle &amp; SEQ awal cycle (tiap 8 SEQ).</li>
+      <li>Tiap cycle scan berurutan: <code>GDG|1</code> (Grille) lalu <code>BDT|1</code> (Back Door). 1 cycle = 8 SEQ (8 unit), 1 RIT = 2 cycle, maju otomatis.</li>
       <li>Data disimpan 1 bulan: tiap upload, data tanggal yang sama bulan lalu &amp; sebelumnya otomatis dihapus.</li>
     </ol>
   </form>

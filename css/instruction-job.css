@@ -125,7 +125,8 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: .1rem .4rem; border-r
 /* ---------- Setup (sequence + part) ---------- */
 .ij-setup { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .ij-step { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; margin-bottom: .6rem; }
-.ij-step em { font-style: normal; color: var(--muted); font-weight: 400; }
+.ij-step { flex-wrap: wrap; row-gap: .1rem; }
+.ij-step em { font-style: normal; color: var(--muted); font-weight: 400; white-space: nowrap; }
 .ij-step span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #f3f4f6; color: var(--ink-2); font-size: .72rem; border: 1px solid var(--line); }
 .ij-scroll-x { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
 .ij-seq { flex: 0 0 auto; min-width: 170px; display: flex; flex-direction: column; gap: .15rem; text-align: left; padding: .75rem .85rem; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s; }
@@ -276,10 +277,10 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: .1rem .4rem; border-r
 .ij-modal-ng .ij-eyebrow { color: #fecaca; font-weight: 600; letter-spacing: .04em; }
 .ij-modal-ng h3 { font-size: 1.4rem; }
 .ij-ng-compare { display: flex; align-items: stretch; justify-content: center; gap: .7rem; margin: 1rem 0; }
-.ij-ng-compare > div { flex: 1; max-width: 140px; padding: .7rem; border-radius: 8px; background: rgba(0, 0, 0, .18); }
+.ij-ng-compare > div { flex: 1; max-width: 170px; padding: .7rem; border-radius: 8px; background: rgba(0, 0, 0, .18); }
 .ij-ng-compare > div.is-expect { background: #fff; color: var(--ng); }
 .ij-ng-compare small { display: block; font-size: .75rem; opacity: .8; }
-.ij-ng-compare b { display: block; font-size: 2.5rem; font-weight: 800; line-height: 1.1; word-break: break-all; }
+.ij-ng-compare b { display: block; font-size: 1.9rem; font-weight: 800; line-height: 1.1; word-break: break-all; }
 .ij-ng-compare > span { align-self: center; font-size: 1.6rem; font-weight: 700; opacity: .7; }
 .ij-ng-msg { margin: 0 0 1.1rem; font-size: .9rem; line-height: 1.5; color: #fee2e2; }
 
@@ -329,7 +330,7 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
 .ij-switch small { display: block; font-size: .76rem; color: var(--muted); margin-top: .1rem; line-height: 1.45; }
 .ij-qr-content { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem .8rem; border-radius: 8px; background: #f9fafb; border: 1px solid var(--line); }
 .ij-qr-content small { font-size: .78rem; color: var(--muted); }
-.ij-qr-content code { font-size: .95rem; font-weight: 600; background: #fff; word-break: break-all; }
+.ij-qr-content code { font-size: .95rem; font-weight: 600; background: #fff; word-break: normal; overflow-wrap: anywhere; }
 
 .ij-label-sheet { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 1rem; border-radius: 8px; background: #f3f4f6; max-height: 75vh; overflow: auto; }
 .ij-label { --w: 70mm; --h: 35mm; width: var(--w); height: var(--h); display: flex; gap: 2.5mm; align-items: center; padding: 2.5mm; background: #fff; color: #000; border: .3mm solid #111; border-radius: 1.5mm; break-inside: avoid; page-break-inside: avoid; font-family: var(--font); }
@@ -542,6 +543,93 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
   .ij-main { padding-left: 2rem; padding-right: 2rem; }
   .ij-topbar { margin: 0 -2rem; padding: .9rem 2rem; }
 }
+/* ---------- Mobile kecil (s/d 340px) ---------- */
+/* modal & overlay tidak boleh melebar melebihi layar */
+.ij-overlay { grid-template-columns: minmax(0, 1fr); justify-items: center; overflow-y: auto; }
+.ij-modal { min-width: 0; }
+.ij-modal .ij-btn { white-space: normal; }
+.ij-card-head h2 { flex-wrap: wrap; min-width: 0; }
+.ij-steps { list-style: decimal; }
+
+/* ===== Scan gabungan: urutan part, kode label, kamera ===== */
+.ij-flow .ij-ptype { cursor: default; }
+.ij-flow .ij-ptype:hover { border-color: var(--line); }
+.ij-ptype.is-current { border-color: var(--pri); box-shadow: inset 0 0 0 1px var(--pri); background: #fbfcff; }
+.ij-ptype.is-current .ij-ptype-no { background: var(--pri); color: #fff; }
+.ij-ptype.is-done { border-color: var(--ok-line); background: var(--ok-soft); }
+.ij-ptype.is-done .ij-ptype-no { background: var(--ok); color: #fff; }
+.ij-ptype.is-wait { opacity: .75; }
+.ij-ptype-txt code { font-family: var(--mono); font-weight: 700; color: var(--ink-2); }
+.ij-hero-code { display: inline-block; margin-top: .35rem; padding: .15rem .55rem; border-radius: 6px; background: rgba(255,255,255,.1); color: #fff; font-family: var(--mono); font-weight: 700; font-size: 1.05rem; letter-spacing: .04em; }
+.ij-th-part small { display: block; font-size: .62rem; font-weight: 500; color: var(--muted); letter-spacing: .04em; }
+.ij-ng-compare b { overflow-wrap: anywhere; }
+.ij-cam-next { margin: .4rem 0 0; font-size: .85rem; color: var(--ink-2); }
+.ij-cam-next:empty { display: none; }
+select.ij-input-xl { font-size: 1.15rem; text-align: left; text-align-last: center; }
+
+@media (max-width: 479px) {
+  .ij-main { padding-left: .75rem; padding-right: .75rem; gap: .75rem; }
+  .ij-topbar { margin: 0 -.75rem; padding: .6rem .75rem; }
+  .ij-card { padding: .85rem; }
+  .ij-table-wrap, .ij-log { margin: 0 -.85rem -.85rem; }
+  .ij-table th, .ij-table td { padding: .55rem .6rem; }
+  .ij-log li:not(.ij-empty) { padding: .6rem .85rem; }
+  .ij-card-head h2 .ij-muted { flex-basis: 100%; padding-left: 1.55rem; font-size: .78rem; }
+  .ij-card-head > .ij-chip { white-space: normal; }
+  .ij-input-sm { min-width: 0; width: 100%; }
+
+  /* pilihan part */
+  .ij-ptype { padding: .6rem .65rem; gap: .6rem; }
+  .ij-ptype-no { width: 36px; height: 36px; font-size: .9rem; }
+  .ij-ptype-txt small { white-space: normal; }
+  .ij-setup-actions .ij-btn { flex: 1 1 auto; }
+
+  /* hero */
+  .ij-hero { padding: .9rem; }
+  .ij-hero-top { flex-wrap: nowrap; }
+  .ij-hero-top .ij-chip-glass { min-width: 0; flex: 0 1 auto; }
+  .ij-hero-top .ij-chip-glass span { overflow: hidden; text-overflow: ellipsis; }
+  .ij-hero-top .ij-chip-rit { flex: none; }
+  #heroCyc { display: none; }
+  .ij-hero-body { gap: .6rem; margin-top: .8rem; }
+  .ij-cycle-num { font-size: 4.5rem; }
+  .ij-ring { width: 84px; height: 84px; }
+  .ij-ring b { font-size: 1.1rem; }
+  .ij-ring small { font-size: .62rem; }
+  .ij-hero-dl { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .ij-hero-dl div { padding: .5rem .6rem; }
+  .ij-hero-dl dd { font-size: .85rem; }
+  .ij-hero-dl div.is-spec dd { font-size: 1rem; }
+  .ij-hero-pending { flex-wrap: wrap; }
+  .ij-hero-pending .ij-btn { width: 100%; }
+  .ij-hero .ij-scanbox { margin-top: .9rem; padding-top: .9rem; }
+
+  /* statistik */
+  .ij-stats { gap: .4rem; }
+  .ij-stat { padding: .6rem .65rem; }
+  .ij-stat small { font-size: .68rem; line-height: 1.25; }
+  .ij-stat b { font-size: 1.35rem; }
+
+  /* modal */
+  .ij-overlay { padding: .6rem; }
+  .ij-modal { padding: 1rem; }
+  .ij-modal kbd { display: none; }
+  .ij-modal-ng h3 { font-size: 1.2rem; }
+  .ij-ng-compare { gap: .5rem; margin: .8rem 0; }
+  .ij-ng-compare > div { max-width: none; padding: .55rem; }
+  .ij-ng-compare b { font-size: 1.6rem; }
+  .ij-hero-code { font-size: .95rem; }
+  select.ij-input-xl { font-size: 1rem; }
+  .ij-ng-msg { font-size: .85rem; }
+  .ij-adj-grid { grid-template-columns: minmax(0, 1fr); }
+  .ij-adj-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ij-seg-xl button { padding: .45rem; }
+
+  /* preview kanban (print) diperkecil di layar saja */
+  .ij-kanban-sheet { padding: .5rem; }
+  .ij-kanban-sheet .ij-kb { zoom: .8; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
@@ -560,3 +648,8 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
   .ij-kb { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .ij-label { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ===== PWA: tombol Install di topbar ===== */
+.ij-btn-install { padding: .35rem .7rem; font-size: .8rem; }
+.ij-btn-install[hidden] { display: none; }
+@media (max-width: 479px) { .ij-btn-install span { display: none; } }

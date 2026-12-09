@@ -3,10 +3,11 @@
  * Instruction Job API
  * ---------------------------------------------------------------
  * GET  ?action=master                          -> jenis part + ringkasan rit/cycle + upload aktif
- * GET  ?action=state&part=GDG                  -> cycle aktif (8 SEQ), log, riwayat
- * GET  ?action=preview&part=GDG&seq=501        -> preview isi cycle untuk form adjust
- * POST action=scan    {part, code, source}     -> validasi scan (proteksi urutan SEQ)
- * POST action=adjust  {part|ALL, rit, cycle, seq_start, reason}
+ * GET  ?action=state                           -> cycle aktif gabungan (GDG -> BDT), log, riwayat
+ * GET  ?action=starts                          -> daftar SEQ awal cycle yang valid (kelipatan 8)
+ * GET  ?action=preview&seq=501                 -> preview isi cycle untuk form adjust
+ * POST action=scan    {code, source}           -> validasi scan (QR "GDG|1" lalu "BDT|1")
+ * POST action=adjust  {rit, cycle, seq_start, reason} -> semua part sekaligus
  * POST action=upload  (multipart: file, shift_date, shift) -> import Fix Order
  * GET  ?action=uploads                         -> riwayat upload
  * GET  ?action=orders[&id=]                    -> isi data upload (default: aktif)
@@ -70,27 +71,25 @@ try {
             ]);
 
         case 'state':
-            respond(ij_state((string)($in['part'] ?? '')));
+            respond(ij_state());
+
+        case 'starts':
+            respond(['ok' => true, 'starts' => ij_cycle_starts()]);
 
         case 'preview':
-            $part = (string)($in['part'] ?? '');
-            respond(['ok' => true, 'items' => ij_preview_cycle($part, int_param($in, 'seq'))]);
+            respond(['ok' => true, 'items' => ij_preview_cycle(int_param($in, 'seq')), 'columns' => ij_line_columns()]);
 
         case 'scan':
             require_post();
-            $part = (string)($in['part'] ?? '');
-            $scan = ij_scan($part, (string)($in['code'] ?? ''), (string)($in['source'] ?? 'manual'));
-            $payload = ij_state($part);
+            $scan = ij_scan((string)($in['code'] ?? ''), (string)($in['source'] ?? 'manual'));
+            $payload = ij_state();
             $payload['scan'] = $scan;
             respond($payload);
 
         case 'adjust':
             require_post();
-            $part = strtoupper((string)($in['part'] ?? ''));
-            $parts = $part === 'ALL' ? array_keys(ij_part_types()) : [ij_part_type($part)['code']];
-            ij_adjust($parts, int_param($in, 'rit'), int_param($in, 'cycle'), int_param($in, 'seq_start'), trim((string)($in['reason'] ?? '')));
-            $view = (string)($in['view'] ?? $parts[0]);
-            $payload = ij_state($view);
+            ij_adjust(int_param($in, 'rit'), int_param($in, 'cycle'), int_param($in, 'seq_start'), trim((string)($in['reason'] ?? '')));
+            $payload = ij_state();
             $payload['summary'] = ij_summary();
             respond($payload);
 

@@ -9,8 +9,8 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
 <!-- ================= SETUP: PART + DATA + ADJUST ================= -->
 <section class="ij-card ij-setup">
   <div class="ij-setup-block">
-    <div class="ij-step"><span>1</span> Pilih Part <em>(kanban yang disupply)</em></div>
-    <div class="ij-ptype-grid" id="partList">
+    <div class="ij-step"><span>1</span> Urutan scan tiap cycle <em>(wajib berurutan)</em></div>
+    <div class="ij-ptype-grid ij-flow" id="partList">
       <div class="ij-skeleton"></div><div class="ij-skeleton"></div>
     </div>
   </div>
@@ -44,6 +44,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
         <div class="ij-hero-cycle">
           <div class="ij-cycle-label">Scan label cycle</div>
           <div class="ij-cycle-num" id="heroCycle">-</div>
+          <div class="ij-hero-code" id="heroCode">-</div>
           <p class="ij-hero-of"><b id="heroRitTxt">RIT -</b> · <span id="heroRange">SEQ -</span> · <b id="heroUnits">0</b> unit</p>
         </div>
         <div class="ij-ring" id="ring" style="--p:0">
@@ -68,13 +69,13 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
         <div class="ij-scan-row">
           <div class="ij-scan-input">
             <?= ij_icon('scan') ?>
-            <input id="scanInput" type="text" inputmode="text" placeholder="Scan label cycle (1 / 2)" maxlength="64">
+            <input id="scanInput" type="text" inputmode="text" placeholder="Scan label (GDG|1 → BDT|1)" maxlength="64">
             <kbd>Enter</kbd>
           </div>
           <button type="submit" class="ij-btn ij-btn-primary" id="btnScan"><?= ij_icon('check') ?><span>Proses</span></button>
           <button type="button" class="ij-btn ij-btn-dark" id="btnCamera" title="Scan pakai kamera"><?= ij_icon('camera') ?><span>Kamera</span></button>
         </div>
-        <p class="ij-hint">Isi QR label = nomor cycle (<code>1</code> / <code>2</code>). 1x scan OK = 1 cycle (8 unit) tersupply → otomatis lanjut ke cycle berikutnya. Salah nomor cycle langsung ditolak.</p>
+        <p class="ij-hint">Scan <code>GDG</code> dulu, lalu <code>BDT</code>. Urutan / cycle salah = ditolak.</p>
       </form>
     </article>
 
@@ -119,12 +120,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
   </div>
   <div class="ij-table-wrap">
     <table class="ij-table">
-      <thead>
-        <tr>
-          <th>Rit</th><th>Cycle</th><th>SEQ</th><th>Status</th><th>NG</th>
-          <th class="ij-hide-sm">Sumber</th><th class="ij-hide-sm">Mulai</th><th class="ij-hide-sm">Selesai</th>
-        </tr>
-      </thead>
+      <thead id="historyHead"></thead>
       <tbody id="historyBody"></tbody>
     </table>
   </div>
@@ -136,14 +132,6 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
     <div class="ij-card-head">
       <h2><?= ij_icon('sliders') ?> Adjust posisi supply</h2>
       <button type="button" class="ij-icon-btn ij-icon-btn-dark" data-close><?= ij_icon('x') ?></button>
-    </div>
-
-    <div class="ij-field">
-      <label>Berlaku untuk</label>
-      <div class="ij-seg" id="adjScope">
-        <button type="button" class="is-active" data-scope="ONE" id="adjScopeOne">Part ini</button>
-        <button type="button" data-scope="ALL">Semua part</button>
-      </div>
     </div>
 
     <div class="ij-adj-grid">
@@ -163,7 +151,8 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
 
     <div class="ij-field">
       <label for="adjSeq">SEQ awal cycle <em class="ij-muted" id="adjSeqRange"></em></label>
-      <input id="adjSeq" type="number" min="0" max="65535" class="ij-input ij-input-xl" required>
+      <select id="adjSeq" class="ij-input ij-input-xl" required></select>
+      <small class="ij-muted">Hanya SEQ awal cycle (tiap 8 SEQ dari SEQ pertama data) yang bisa dipilih.</small>
     </div>
 
     <div class="ij-adj-preview" id="adjPreview"></div>
@@ -173,7 +162,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <input id="adjReason" type="text" maxlength="200" class="ij-input" placeholder="mis. awal shift 1 / koreksi urutan">
     </div>
 
-    <p class="ij-hint">Cycle yang sedang berjalan ditutup (status <b>ADJUSTED</b>) lalu dibuat cycle baru dari SEQ awal. Setelah itu progres maju otomatis: cycle 1 → 2 → rit berikutnya.</p>
+    <p class="ij-hint">Berlaku untuk <b>semua part</b> (Grille &amp; Back Door selalu sinkron). Cycle yang sedang berjalan ditutup (status <b>ADJUSTED</b>) lalu dibuat cycle baru dari SEQ awal. Setelah itu progres maju otomatis: cycle 1 → 2 → rit berikutnya.</p>
 
     <div class="ij-modal-actions">
       <button type="button" class="ij-btn ij-btn-ghost" data-close>Batal</button>
@@ -210,7 +199,8 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
       <div class="ij-cam-frame"><i></i><i></i><i></i><i></i><span class="ij-cam-laser"></span></div>
     </div>
     <p class="ij-hint" id="camHint">Arahkan QR label ke dalam kotak.</p>
+    <p class="ij-cam-next" id="camNext"></p>
   </div>
 </div>
 
-<?php ij_layout_end(['js/scan.js']); ?>
+<?php ij_layout_end(['js/vendor/jsQR.js', 'js/scan.js']); ?>

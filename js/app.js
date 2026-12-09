@@ -141,4 +141,43 @@
     } catch (e) { /* audio tidak tersedia */ }
     if (navigator.vibrate) navigator.vibrate(kind === 'ng' ? [200, 80, 200] : 60);
   };
+
+  // ================= PWA: service worker + tombol Install =================
+  // Service worker hanya jalan di "secure context": https (sertifikat dipercaya) atau localhost.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch((err) => console.warn('PWA tidak aktif:', err.message));
+    });
+  }
+  let installEvt = null;
+  const installBtn = document.getElementById('btnInstall');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvt = e;
+    if (installBtn) installBtn.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    installEvt = null;
+    if (installBtn) installBtn.hidden = true;
+    IJ.toast('Aplikasi terinstall', 'success');
+  });
+  // Dibuka lewat http://IP-server tanpa flag Chrome -> tombol Install menampilkan cara setting.
+  const needFlag = !window.isSecureContext && location.protocol === 'http:';
+  if (installBtn && needFlag && !window.matchMedia('(display-mode: standalone)').matches) installBtn.hidden = false;
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (!installEvt) {
+        if (needFlag) {
+          IJ.toast(`Agar bisa install: buka chrome://flags/#unsafely-treat-insecure-origin-as-secure → isi ${location.origin} → Enabled → Relaunch. Lalu menu ⋮ → Install app.`, 'error', 12000);
+        } else {
+          IJ.toast('Gunakan menu browser ⋮ → Install app / Tambahkan ke layar utama.', 'success', 6000);
+        }
+        return;
+      }
+      installEvt.prompt();
+      await installEvt.userChoice;
+      installEvt = null;
+      installBtn.hidden = true;
+    });
+  }
 })();

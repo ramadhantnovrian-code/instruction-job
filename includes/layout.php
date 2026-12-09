@@ -38,6 +38,7 @@ function ij_icon(string $name, string $cls = 'ij-ic'): string
         'sliders' => '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
         'file'    => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
         'history' => '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+        'download' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
         'sidebar' => '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
     ][$name] ?? '';
     return '<svg class="' . $cls . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
@@ -57,6 +58,12 @@ function ij_layout_start(string $active, string $title): void
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.php">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="<?= APP_NAME ?>">
   <title><?= htmlspecialchars($title) ?> · <?= APP_NAME ?></title>
   <link rel="stylesheet" href="<?= ij_asset('css/tailwind.css') ?>">
   <link rel="stylesheet" href="<?= ij_asset('css/animate.min.css') ?>">
@@ -100,6 +107,7 @@ function ij_layout_start(string $active, string $title): void
         <h1><?= htmlspecialchars($title) ?></h1>
       </div>
       <div class="ij-topbar-right">
+        <button type="button" class="ij-btn ij-btn-ghost ij-btn-install" id="btnInstall" hidden><?= ij_icon('download') ?><span>Install</span></button>
         <span class="ij-chip ij-chip-soft"><?= ij_icon('clock') ?><span data-clock>--:--</span></span>
       </div>
     </header>

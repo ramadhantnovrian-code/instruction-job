@@ -7,13 +7,15 @@
 
   const st = {
     master: null,
-    part: localStorage.getItem('ij_ptype') || '',
     data: null,
     busy: false,
   };
 
   const NG_TITLES = {
+    WRONG_ORDER: ['URUTAN SALAH', 'Urutan part salah!'],
     WRONG_CYCLE: ['SALAH CYCLE', 'Cycle tertukar!'],
+    PART_REQUIRED: ['LABEL LAMA', 'Label tanpa kode part'],
+    UNKNOWN_PART: ['PART TIDAK DIKENAL', 'Kode part salah'],
     OUT_OF_RANGE: ['CYCLE TIDAK ADA', 'Nomor cycle di luar range'],
     PART_MISMATCH: ['PART TIDAK SESUAI', 'Label part lain!'],
     NO_CYCLE: ['BELUM ADA CYCLE', 'Lakukan adjust dulu'],
@@ -21,38 +23,27 @@
     EMPTY: ['SCAN KOSONG', 'Tidak ada data'],
   };
   const SOURCE_LABEL = { scanner: 'Scanner', manual: 'Manual', camera: 'Kamera' };
-  const CYCLE_STATUS = { OPEN: ['Berjalan', 'current'], DONE: ['Selesai', 'done'], ADJUSTED: ['Di-adjust', 'warn'] };
+  const PART_STATUS = { OPEN: ['Berjalan', 'current'], DONE: ['OK', 'done'], ADJUSTED: ['Di-adjust', 'warn'] };
 
   const input = $('scanInput');
   const anyModalOpen = () => document.querySelector('.ij-overlay:not([hidden])') !== null;
   const focusInput = () => { if (!anyModalOpen() && document.activeElement !== input) input.focus({ preventScroll: true }); };
-  const ptype = (code) => st.master.part_types.find((p) => p.code === code);
+  // HP / handheld: input tetap fokus (scanner bawaan handheld = keyboard) tapi keyboard layar tidak muncul
+  // kecuali kolom scan disentuh langsung untuk ketik manual.
+  if (window.matchMedia('(pointer: coarse)').matches) {
+    input.setAttribute('inputmode', 'none');
+    input.addEventListener('pointerdown', () => input.setAttribute('inputmode', 'text'));
+    input.addEventListener('blur', () => input.setAttribute('inputmode', 'none'));
+  }
   const fmtDate = (d) => (d ? d.split('-').reverse().join('-') : '-');
+  const cpr = () => (st.master && st.master.part_types[0] ? st.master.part_types[0].cycles_per_rit : 2);
+  const partOf = (code) => (st.master ? st.master.part_types.find((p) => p.code === code) : null);
+  const partName = (code) => { const p = partOf(code); return p ? `#${p.sheet_no} ${p.name}` : code; };
 
   // ================= MASTER =================
   async function loadMaster() {
     st.master = await IJ.api('master');
-    if (!ptype(st.part)) st.part = st.master.part_types[0].code;
-    renderParts();
     renderUpload();
-  }
-
-  function renderParts() {
-    $('partList').innerHTML = st.master.part_types.map((p) => {
-      const s = st.master.summary[p.code] || {};
-      const pct = s.active ? Math.round(((s.cycle - 1) / p.cycles_per_rit) * 100) : 0;   // cycle yg sudah selesai di rit ini
-      const pos = s.rit ? `RIT-${s.rit} · Cycle ${s.cycle}` : 'Belum di-adjust';
-      const seq = s.active ? `SEQ ${s.seq_start}–${s.seq_end}` : s.seq_start ? `Menunggu SEQ ${s.seq_start}` : '-';
-      return `<button type="button" class="ij-ptype ${p.code === st.part ? 'is-active' : ''}" data-part="${esc(p.code)}">
-        <span class="ij-ptype-no">#${p.sheet_no}</span>
-        <span class="ij-ptype-txt">
-          <b>${esc(p.name)}</b>
-          <small>${esc(pos)} · ${esc(seq)}</small>
-          <span class="ij-bar"><i style="width:${pct}%"></i></span>
-        </span>
-        <span class="ij-part-prog" title="Cycle OK hari ini">${s.today ? `${s.today.cycles} cyc` : '—'}</span>
-      </button>`;
-    }).join('');
   }
 
   function renderUpload() {
@@ -64,19 +55,25 @@
       : `${IJ.icon('alert')}<span><b>Belum ada data Fix Order</b><small>Upload file di menu Upload Fix Order</small></span>`;
   }
 
-  $('partList').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-part]');
-    if (!b || b.dataset.part === st.part) return;
-    st.part = b.dataset.part;
-    localStorage.setItem('ij_ptype', st.part);
-    renderParts();
-    loadState();
-  });
+  /** Urutan scan per cycle: #1 GDG -> #2 BDT, dengan status masing-masing. */
+  function renderSteps(steps, cycle) {
+    $('partList').innerHTML = steps.map((s) => {
+      const label = cycle ? `${s.code}|${cycle.cycle}` : `${s.code}|-`;
+      const stat = s.status === 'done' ? `OK ${IJ.fmtTime(s.done_at)}` : s.status === 'current' ? 'Scan sekarang' : cycle ? 'Menunggu' : '-';
+      return `<div class="ij-ptype is-${s.status}">
+        <span class="ij-ptype-no">${s.status === 'done' ? '✓' : '#' + s.sheet_no}</span>
+        <span class="ij-ptype-txt">
+          <b>${esc(s.name)}</b>
+          <small>Label <code>${esc(label)}</code> · ${esc(stat)}</small>
+        </span>
+      </div>`;
+    }).join('');
+  }
 
   // ================= STATE =================
   async function loadState() {
     try {
-      apply(await IJ.api('state', { part: st.part }));
+      apply(await IJ.api('state'));
     } catch (err) {
       IJ.toast(err.message, 'error', 4000);
     }
@@ -85,34 +82,32 @@
 
   function apply(data) {
     st.data = data;
-    const { part_type: pt, cycle, items, pending, upload, today } = data;
-    if (data.summary) st.master.summary = data.summary;
+    const { cycle, items, pending, upload, today, steps, columns } = data;
+    const exp = data.expected_part;
     if (upload !== undefined) st.master.upload = upload;
-    // sinkron ringkasan tab part
-    const sm = st.master.summary[pt.code] || {};
-    if (cycle) Object.assign(sm, { rit: cycle.rit, cycle: cycle.cycle, seq_start: cycle.seq_start, seq_end: cycle.seq_end, item_count: cycle.item_count, active: true, today });
-    else if (pending) Object.assign(sm, { rit: pending.rit, cycle: pending.cycle, seq_start: pending.seq_start, seq_end: null, active: false, today });
-    st.master.summary[pt.code] = sm;
-    renderParts();
     renderUpload();
+    renderSteps(steps, cycle);
 
     // ---- hero
-    $('heroPart').textContent = `#${pt.sheet_no} ${pt.name}`;
+    $('heroPart').textContent = cycle && exp ? `Scan: ${partName(exp)}` : 'Grille → Back Door';
     $('heroRit').textContent = cycle ? `RIT-${cycle.rit}` : pending && pending.rit ? `RIT-${pending.rit}` : 'RIT -';
     $('heroCyc').textContent = cycle ? `${cycle.item_count} UNIT` : '- UNIT';
     $('heroCycle').textContent = cycle ? cycle.cycle : '-';
+    $('heroCode').textContent = cycle && exp ? `${exp} | ${cycle.cycle}` : '-';
+    $('heroCode').hidden = !cycle;
     $('heroRitTxt').textContent = cycle ? `RIT-${cycle.rit}` : 'RIT -';
     $('heroRange').textContent = cycle ? `SEQ ${cycle.seq_start}–${cycle.seq_end}` : 'SEQ -';
     $('heroUnits').textContent = cycle ? cycle.item_count : 0;
-    $('ring').style.setProperty('--p', cycle ? Math.round(((cycle.cycle - 1) / pt.cycles_per_rit) * 100) : 0);
-    $('ringPct').textContent = `${cycle ? cycle.cycle : '-'}/${pt.cycles_per_rit}`;
+    $('ring').style.setProperty('--p', cycle ? Math.round(((cycle.cycle - 1) / cpr()) * 100) : 0);
+    $('ringPct').textContent = `${cycle ? cycle.cycle : '-'}/${cpr()}`;
 
     const nx = cycle ? cycle.next : null;
+    const doneN = steps.filter((s) => s.status === 'done').length;
     $('heroDl').innerHTML = [
-      ['Part', `#${pt.sheet_no} ${pt.short_name}`],
+      ['Part cycle ini', cycle ? `${doneN}/${steps.length} OK` : '-'],
       ['SEQ cycle ini', cycle ? `${cycle.seq_start} – ${cycle.seq_end}` : '-'],
       ['Jam order', items.length ? `${items[0].time || '-'} – ${items[items.length - 1].time || '-'}` : '-'],
-      ['Berikutnya', nx ? `RIT-${nx.rit} · Cycle ${nx.cycle}` : '-'],
+      ['Berikutnya', nx ? `RIT‑${nx.rit} · Cycle ${nx.cycle}` : '-'],
     ].map(([k, v], i) => `<div class="${i === 3 ? 'is-spec' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
     $('hero').classList.toggle('is-pending', !cycle);
     $('heroPending').hidden = !!cycle;
@@ -121,23 +116,23 @@
       $('pendingMsg').textContent = pending.reason;
     }
 
-    // ---- kanban table
-    $('kanbanTitle').textContent = cycle ? `· #${pt.sheet_no} ${pt.name} · RIT-${cycle.rit} · Cycle ${cycle.cycle}` : '';
-    $('nextInfo').textContent = cycle ? `Berikutnya: RIT-${cycle.next.rit} · Cycle ${cycle.next.cycle} · SEQ ${cycle.next.seq_start}` : 'Berikutnya: -';
-    $('kanbanHead').innerHTML = `<tr><th>Unit</th><th>SEQ</th>${pt.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th class="ij-hide-sm">Jam Order</th></tr>`;
+    // ---- kanban table (gabungan kolom semua part)
+    $('kanbanTitle').textContent = cycle ? `· RIT-${cycle.rit} · Cycle ${cycle.cycle}` : '';
+    $('nextInfo').textContent = cycle ? `Berikutnya: RIT-${nx.rit} · Cycle ${nx.cycle} · SEQ ${nx.seq_start}` : 'Berikutnya: -';
+    $('kanbanHead').innerHTML = `<tr><th>Unit</th><th>SEQ</th>${columns.map((c) => `<th class="${c.part ? 'ij-th-part' : ''}">${esc(c.label)}${c.part ? `<small>${esc(c.part)}</small>` : ''}</th>`).join('')}<th class="ij-hide-sm">Jam Order</th></tr>`;
     $('kanbanBody').innerHTML = items.length
       ? items.map((r) => `
         <tr>
           <td class="ij-mono ij-muted">${r.position}</td>
           <td><span class="ij-seq-pill">${r.seq}</span></td>
-          ${pt.columns.map((c) => {
+          ${columns.map((c) => {
             const v = r[c.key];
             const miss = c.spec && (v === null || v === undefined);
             return `<td class="${c.spec ? 'ij-spec' : ''} ${miss ? 'is-missing' : ''}">${esc(miss ? '?' : v ?? '-')}</td>`;
           }).join('')}
           <td class="ij-mono ij-hide-sm">${esc(r.time || '-')}</td>
         </tr>`).join('')
-      : `<tr><td colspan="${pt.columns.length + 3}" class="ij-empty">Belum ada cycle aktif. Klik <b>Adjust</b> untuk set RIT, Cycle &amp; SEQ awal.</td></tr>`;
+      : `<tr><td colspan="${columns.length + 3}" class="ij-empty">Belum ada cycle aktif. Klik <b>Adjust</b> untuk set RIT, Cycle &amp; SEQ awal.</td></tr>`;
 
     // ---- stats
     $('statOk').textContent = today.cycles;
@@ -145,7 +140,7 @@
     $('statNg').textContent = today.ng;
 
     renderLogs(data.logs);
-    renderHistory(data.history, pt);
+    renderHistory(data.history, data.parts);
   }
 
   function renderLogs(logs) {
@@ -156,7 +151,7 @@
     $('logList').innerHTML = logs.map((l) => {
       const ok = l.result === 'OK';
       const pos = l.rit ? `RIT-${l.rit} C${l.cycle} · ` : '';
-      const title = ok ? `${pos}supplied (SEQ ${l.seq_start}+)` : `${pos}${(NG_TITLES[l.type] || ['NG'])[0]}`;
+      const title = ok ? `${pos}${l.part} OK` : `${pos}${(NG_TITLES[l.type] || ['NG'])[0]}`;
       return `<li class="${ok ? 'is-ok' : 'is-ng'}">
         <span class="ij-log-dot">${ok ? '✓' : '!'}</span>
         <div><b>${esc(title)}</b><small>${esc(l.message)}</small></div>
@@ -165,52 +160,60 @@
     }).join('');
   }
 
-  function renderHistory(rows, pt) {
-    $('historyTitle').textContent = `· #${pt.sheet_no} ${pt.name}`;
+  function renderHistory(rows, parts) {
+    $('historyHead').innerHTML = `<tr><th>Rit</th><th>Cycle</th><th>SEQ</th>${parts.map((p) => `<th>${esc(p.code)}</th>`).join('')}<th>NG</th>
+      <th class="ij-hide-sm">Sumber</th><th class="ij-hide-sm">Selesai</th></tr>`;
     $('historyBody').innerHTML = rows.length
-      ? rows.map((h) => {
-        const [lbl, cls] = CYCLE_STATUS[h.status] || [h.status, 'pending'];
-        return `<tr>
+      ? rows.map((h) => `<tr>
           <td class="ij-mono"><b>RIT-${h.rit}</b></td>
           <td class="ij-mono">${h.cycle}</td>
           <td class="ij-mono">${h.seq_start}–${h.seq_end}</td>
-          <td><span class="ij-badge is-${cls}">${lbl}</span></td>
+          ${parts.map((p) => {
+            const [lbl, cls] = PART_STATUS[h.parts[p.code]] || ['-', 'pending'];
+            return `<td><span class="ij-badge is-${cls}">${lbl}</span></td>`;
+          }).join('')}
           <td class="ij-mono"><span class="${h.ng ? 'ij-text-ng' : ''}">${h.ng}</span></td>
           <td class="ij-hide-sm">${h.source === 'ADJUST' ? 'Adjust' : 'Auto'}</td>
-          <td class="ij-mono ij-hide-sm">${IJ.fmtTime(h.started_at)}</td>
           <td class="ij-mono ij-hide-sm">${IJ.fmtTime(h.finished_at)}</td>
-        </tr>`;
-      }).join('')
-      : '<tr><td colspan="8" class="ij-empty">Belum ada riwayat cycle.</td></tr>';
+        </tr>`).join('')
+      : `<tr><td colspan="${parts.length + 6}" class="ij-empty">Belum ada riwayat cycle.</td></tr>`;
   }
 
   // ================= SCAN =================
+  /** @returns {Promise<object|null>} hasil scan dari server */
   async function submitScan(raw, source = 'manual') {
     const code = String(raw || '').trim();
     resetBurst();
-    if (!code || st.busy) return;
+    if (!code || st.busy) return null;
     st.busy = true;
     $('btnScan').disabled = true;
     try {
-      const data = await IJ.api('scan', { part: st.part, code, source }, 'POST');
+      const data = await IJ.api('scan', { code, source }, 'POST');
       apply(data);
       const s = data.scan;
       if (s.result === 'OK') {
         flashHero('ok');
         const ev = s.event;
-        const n = ev.next;
-        IJ.beep(n.cycle === 1 && !n.pending ? 'done' : 'ok');
-        IJ.toast(n.pending
-          ? `RIT-${ev.done.rit} Cycle ${ev.done.cycle} OK! ${n.reason}`
-          : `RIT-${ev.done.rit} Cycle ${ev.done.cycle} OK → lanjut RIT-${n.rit} Cycle ${n.cycle}`, n.pending ? 'error' : 'success', 4500);
+        if (ev.cycle_done) {
+          const n = ev.next;
+          IJ.beep(n.cycle === 1 && !n.pending ? 'done' : 'ok');
+          IJ.toast(n.pending
+            ? `RIT-${ev.done.rit} Cycle ${ev.done.cycle} lengkap! ${n.reason}`
+            : `RIT-${ev.done.rit} Cycle ${ev.done.cycle} lengkap → lanjut RIT-${n.rit} Cycle ${n.cycle}`, n.pending ? 'error' : 'success', 4500);
+        } else {
+          IJ.beep('ok');
+          IJ.toast(`${ev.part_done} OK → sekarang scan ${partName(ev.next_part)}`, 'success', 3500);
+        }
       } else {
         flashHero('ng');
         IJ.beep('ng');
         showNg(s);
       }
+      return s;
     } catch (err) {
       IJ.beep('ng');
       IJ.toast(err.message, 'error', 4000);
+      return null;
     } finally {
       st.busy = false;
       $('btnScan').disabled = false;
@@ -298,10 +301,10 @@
     const [type, title] = NG_TITLES[s.type] || ['NG', 'Supply ditolak'];
     $('ngType').textContent = type;
     $('ngTitle').textContent = title;
-    $('ngScanned').textContent = s.scanned ?? (s.code || '-');
-    $('ngExpected').textContent = s.expected ?? '-';
-    $('ngScanned').previousElementSibling.textContent = s.scanned != null ? 'Discan cycle' : 'Discan';
-    $('ngExpected').previousElementSibling.textContent = 'Harusnya cycle';
+    $('ngScanned').textContent = s.scanned_part ? `${s.scanned_part}|${s.scanned}` : s.scanned ?? (s.code || '-');
+    $('ngExpected').textContent = s.expected_part ? `${s.expected_part}|${s.expected}` : '-';
+    $('ngScanned').previousElementSibling.textContent = 'Discan';
+    $('ngExpected').previousElementSibling.textContent = 'Harusnya';
     $('ngMsg').textContent = s.message;
     const m = $('ngModal');
     openModal(m);
@@ -325,33 +328,36 @@
     }
   });
 
-  // ================= ADJUST =================
-  const adj = { scope: 'ONE', cycle: 1, timer: null, reqId: 0, valid: false };
+  // ================= ADJUST (selalu semua part) =================
+  const adj = { cycle: 1, reqId: 0 };
 
-  function openAdjust() {
+  async function openAdjust() {
     if (!st.data) return;
-    const { part_type: pt, cycle, pending } = st.data;
+    const { cycle, pending } = st.data;
     const u = st.master.upload;
     const src = cycle || (pending && pending.rit ? pending : null);
     $('adjRit').value = src ? src.rit : 1;
     adj.cycle = src ? src.cycle : 1;
-    $('adjSeq').value = src ? src.seq_start : (u ? u.seq_first : '');
     $('adjReason').value = '';
     $('adjSeqRange').textContent = u ? `(data aktif SEQ ${u.seq_first}–${u.seq_last})` : '(belum ada data upload)';
-    $('adjScopeOne').textContent = `Hanya ${pt.name}`;
-    $('adjCycle').innerHTML = Array.from({ length: pt.cycles_per_rit }, (_, i) => i + 1)
+    $('adjCycle').innerHTML = Array.from({ length: cpr() }, (_, i) => i + 1)
       .map((c) => `<button type="button" data-cycle="${c}" class="${c === adj.cycle ? 'is-active' : ''}">${c}</button>`).join('');
-    setScope(adj.scope);
+    const sel = $('adjSeq');
+    sel.innerHTML = '<option value="">Memuat…</option>';
     openModal($('adjustModal'));
-    $('adjSeq').focus();
-    $('adjSeq').select();
+    try {
+      const { starts } = await IJ.api('starts');
+      const want = src ? src.seq_start : null;
+      sel.innerHTML = starts.length
+        ? starts.map((x) => `<option value="${x.seq}" ${x.seq === want ? 'selected' : ''}>SEQ ${x.seq} – ${x.seq_end}</option>`).join('')
+        : '<option value="">Belum ada data upload</option>';
+    } catch (err) {
+      sel.innerHTML = '<option value="">Gagal memuat</option>';
+      IJ.toast(err.message, 'error', 4000);
+    }
+    sel.focus();
     previewAdjust();
   }
-  function setScope(scope) {
-    adj.scope = scope;
-    $('adjScope').querySelectorAll('[data-scope]').forEach((b) => b.classList.toggle('is-active', b.dataset.scope === scope));
-  }
-  $('adjScope').addEventListener('click', (e) => { const b = e.target.closest('[data-scope]'); if (b) setScope(b.dataset.scope); });
   $('adjCycle').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cycle]');
     if (!b) return;
@@ -362,20 +368,17 @@
     const v = Math.max(1, Math.min(999, (parseInt($('adjRit').value, 10) || 1) + Number(b.dataset.step)));
     $('adjRit').value = v;
   }));
-  $('adjSeq').addEventListener('input', () => { clearTimeout(adj.timer); adj.timer = setTimeout(previewAdjust, 250); });
+  $('adjSeq').addEventListener('change', previewAdjust);
 
   async function previewAdjust() {
-    const seq = $('adjSeq').value.trim();
+    const seq = $('adjSeq').value;
     const box = $('adjPreview');
-    adj.valid = false;
-    if (!/^\d+$/.test(seq)) { box.innerHTML = '<p class="ij-muted">Isi SEQ awal untuk melihat isi cycle.</p>'; return; }
+    if (!/^\d+$/.test(seq)) { box.innerHTML = '<p class="ij-muted">Pilih SEQ awal untuk melihat isi cycle.</p>'; return; }
     const id = ++adj.reqId;
     try {
-      const res = await IJ.api('preview', { part: st.part, seq });
+      const res = await IJ.api('preview', { seq });
       if (id !== adj.reqId) return;
-      adj.valid = true;
-      const pt = st.data.part_type;
-      const specCols = pt.columns.filter((c) => c.spec);
+      const specCols = res.columns.filter((c) => c.spec);
       box.innerHTML = `<p class="ij-adj-ok">${IJ.icon('check')} Cycle berisi SEQ <b>${res.items[0].seq}–${res.items[res.items.length - 1].seq}</b></p>
         <div class="ij-adj-items">${res.items.map((r, i) => `<span><small>${i + 1}</small><b>${r.seq}</b><em>${esc(r.prod_suffix || '')}</em><em>${esc(specCols.map((c) => r[c.key] ?? '?').join(' · '))}</em></span>`).join('')}</div>`;
     } catch (err) {
@@ -390,8 +393,6 @@
     btn.disabled = true;
     try {
       const data = await IJ.api('adjust', {
-        part: adj.scope === 'ALL' ? 'ALL' : st.part,
-        view: st.part,
         rit: $('adjRit').value,
         cycle: adj.cycle,
         seq_start: $('adjSeq').value,
@@ -400,7 +401,7 @@
       closeModal($('adjustModal'));
       apply(data);
       const c = data.cycle;
-      IJ.toast(`${adj.scope === 'ALL' ? 'Semua part' : data.part_type.name}: RIT-${c.rit} Cycle ${c.cycle} · SEQ ${c.seq_start}–${c.seq_end}`, 'success', 3500);
+      IJ.toast(`Semua part: RIT-${c.rit} Cycle ${c.cycle} · SEQ ${c.seq_start}–${c.seq_end}`, 'success', 3500);
     } catch (err) {
       IJ.toast(err.message, 'error', 4500);
     } finally {
@@ -422,57 +423,115 @@
     focusInput();
   });
 
-  // ================= CAMERA (BarcodeDetector native) =================
-  let stream = null, raf = null, detector = null;
+  // ================= CAMERA (HP) =================
+  // Pakai BarcodeDetector bila ada (Chrome Android), selain itu jsQR (iOS / browser lain).
+  // Kamera tetap terbuka setelah scan OK -> bisa langsung scan GDG lalu BDT. NG -> kamera ditutup.
+  const cam = { stream: null, raf: 0, detector: null, canvas: null, lastVal: '', lastAt: 0, paused: false };
+
+  async function makeDetector() {
+    if (!('BarcodeDetector' in window)) return null;
+    try {
+      const f = await BarcodeDetector.getSupportedFormats();
+      return f.includes('qr_code') ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+    } catch (e) { return null; }
+  }
+
+  function decodeJsQR(v) {
+    if (typeof window.jsQR !== 'function' || !v.videoWidth) return null;
+    const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    const w = Math.round(v.videoWidth * scale), h = Math.round(v.videoHeight * scale);
+    const c = cam.canvas || (cam.canvas = document.createElement('canvas'));
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(v, 0, 0, w, h);
+    const r = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+    return r ? r.data : null;
+  }
+
+  function camNextText() {
+    const d = st.data;
+    $('camNext').innerHTML = d && d.cycle && d.expected_part
+      ? `Berikutnya: <b>${esc(d.expected_part)}|${d.cycle.cycle}</b> · ${esc(partName(d.expected_part))}`
+      : '';
+  }
 
   async function startCamera() {
-    if (!('BarcodeDetector' in window)) {
-      IJ.toast('Browser ini belum mendukung scan kamera native. Gunakan Chrome Android / scanner USB.', 'error', 4500);
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      IJ.toast(`Kamera diblokir Chrome karena alamat http. Buka chrome://flags/#unsafely-treat-insecure-origin-as-secure, isi ${location.origin}, Enabled, lalu Relaunch.`, 'error', 10000);
       return;
     }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      IJ.toast('Kamera butuh HTTPS atau localhost.', 'error', 4500);
+    if (!cam.detector) cam.detector = await makeDetector();
+    if (!cam.detector && typeof window.jsQR !== 'function') {
+      IJ.toast('Pembaca QR tidak tersedia di browser ini.', 'error', 4500);
       return;
     }
     try {
-      detector = detector || new BarcodeDetector({ formats: ['qr_code'] });
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      cam.stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+      });
       const v = $('camVideo');
-      v.srcObject = stream;
+      v.srcObject = cam.stream;
       await v.play();
       openModal($('camModal'));
       $('camHint').textContent = 'Arahkan QR label ke dalam kotak.';
+      camNextText();
+      cam.paused = false;
       let last = 0;
       const loop = async (t) => {
-        if (!stream) return;
-        if (t - last > 200) {
+        if (!cam.stream) return;
+        if (!cam.paused && t - last > 180) {
           last = t;
+          let val = null;
           try {
-            const codes = await detector.detect(v);
-            if (codes.length) {
-              const val = codes[0].rawValue;
-              stopCamera();
-              submitScan(val, 'camera');
-              return;
+            if (cam.detector) {
+              const codes = await cam.detector.detect(v);
+              val = codes.length ? codes[0].rawValue : null;
+            } else {
+              val = decodeJsQR(v);
             }
           } catch (e) { /* frame belum siap */ }
+          // label yang sama tidak diproses ulang dalam 3 detik
+          if (val && cam.stream && !(val === cam.lastVal && Date.now() - cam.lastAt < 3000)) {
+            cam.lastVal = val;
+            cam.lastAt = Date.now();
+            cam.paused = true;
+            navigator.vibrate?.(60);
+            $('camHint').textContent = `Terbaca: ${val} — memproses…`;
+            const res = await submitScan(val, 'camera');
+            if (!res || res.result !== 'OK') {
+              stopCamera(res ? false : true);
+              return;
+            }
+            $('camHint').textContent = `${res.scanned_part}|${res.scanned} OK. Arahkan ke label berikutnya.`;
+            camNextText();
+            setTimeout(() => { cam.paused = false; }, 700);
+          }
         }
-        raf = requestAnimationFrame(loop);
+        cam.raf = requestAnimationFrame(loop);
       };
-      raf = requestAnimationFrame(loop);
+      cam.raf = requestAnimationFrame(loop);
     } catch (err) {
-      IJ.toast('Tidak bisa membuka kamera: ' + err.message, 'error', 4500);
+      const msg = err.name === 'NotAllowedError' ? 'Izin kamera ditolak. Izinkan kamera di pengaturan browser.'
+        : err.name === 'NotFoundError' ? 'Kamera tidak ditemukan.' : err.message;
+      IJ.toast('Tidak bisa membuka kamera: ' + msg, 'error', 5000);
       stopCamera();
     }
   }
-  function stopCamera() {
-    cancelAnimationFrame(raf);
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    stream = null;
-    closeModal($('camModal'));
+  function stopCamera(refocus = true) {
+    cancelAnimationFrame(cam.raf);
+    if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+    cam.stream = null;
+    $('camVideo').srcObject = null;
+    const m = $('camModal');
+    if (!m.hidden) {
+      m.hidden = true;
+      if (!anyModalOpen()) document.body.classList.remove('ij-lock');
+      if (refocus) focusInput();
+    }
   }
   $('btnCamera').addEventListener('click', startCamera);
-  $('camClose').addEventListener('click', stopCamera);
+  $('camClose').addEventListener('click', () => stopCamera());
 
   // ================= Fokus selalu ke input scan =================
   document.addEventListener('click', (e) => {
@@ -483,7 +542,7 @@
   // Sinkron berkala (mis. ada scanner lain / upload baru) saat layar idle
   setInterval(() => {
     if (!st.busy && !anyModalOpen() && document.visibilityState === 'visible' && input.value === '') {
-      IJ.api('state', { part: st.part }).then(apply).catch(() => {});
+      IJ.api('state').then(apply).catch(() => {});
     }
   }, 15000);
 

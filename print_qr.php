@@ -33,6 +33,7 @@ ij_layout_start('print', 'Print QR Label & Kanban');
     <div class="ij-field">
       <label for="fPart">Part</label>
       <select id="fPart" class="ij-input">
+        <option value="ALL">Semua part (urut: <?= htmlspecialchars(implode(' → ', array_column($parts, 'code'))) ?>)</option>
         <?php foreach ($parts as $p): ?>
           <option value="<?= htmlspecialchars($p['code']) ?>">#<?= (int)$p['sheet_no'] ?> <?= htmlspecialchars($p['name']) ?></option>
         <?php endforeach; ?>
@@ -51,8 +52,8 @@ ij_layout_start('print', 'Print QR Label & Kanban');
     </div>
     <div class="ij-field-row">
       <div class="ij-field">
-        <label for="kSeq">SEQ awal</label>
-        <input id="kSeq" type="number" min="0" class="ij-input">
+        <label for="kSeq">SEQ awal cycle</label>
+        <select id="kSeq" class="ij-input"></select>
       </div>
       <div class="ij-field">
         <label for="kCount">Jumlah cycle</label>
@@ -71,7 +72,7 @@ ij_layout_start('print', 'Print QR Label & Kanban');
     </div>
 
     <div class="ij-qr-content">
-      <small>Isi QR (nomor cycle)</small>
+      <small>Isi QR (kode part | nomor cycle)</small>
       <code id="contentPreview">-</code>
     </div>
 
