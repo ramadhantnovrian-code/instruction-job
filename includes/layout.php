@@ -4,6 +4,17 @@
  */
 declare(strict_types=1);
 
+/**
+ * URL asset + versi otomatis (?v=waktu file diubah) supaya browser/HP
+ * tidak memakai JS/CSS lama dari cache setelah aplikasi di-update.
+ */
+function ij_asset(string $path): string
+{
+    $file = APP_ROOT . '/' . ltrim($path, '/');
+    $v = is_file($file) ? filemtime($file) : 0;
+    return htmlspecialchars($path . '?v=' . $v, ENT_QUOTES);
+}
+
 function ij_icon(string $name, string $cls = 'ij-ic'): string
 {
     $p = [
@@ -47,9 +58,9 @@ function ij_layout_start(string $active, string $title): void
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title><?= htmlspecialchars($title) ?> · <?= APP_NAME ?></title>
-  <link rel="stylesheet" href="css/tailwind.css">
-  <link rel="stylesheet" href="css/animate.min.css">
-  <link rel="stylesheet" href="css/instruction-job.css">
+  <link rel="stylesheet" href="<?= ij_asset('css/tailwind.css') ?>">
+  <link rel="stylesheet" href="<?= ij_asset('css/animate.min.css') ?>">
+  <link rel="stylesheet" href="<?= ij_asset('css/instruction-job.css') ?>">
   <script>
     // terapkan status sidebar sebelum render, supaya tidak "kedip" saat pindah halaman
     if (localStorage.getItem('ij_sidebar') === 'hidden') document.documentElement.classList.add('ij-side-hidden');
@@ -116,9 +127,9 @@ function ij_layout_end(array $scripts = []): void
 
   <div class="ij-toast-wrap" id="toastWrap"></div>
 
-  <script src="js/app.js"></script>
+  <script src="<?= ij_asset('js/app.js') ?>"></script>
   <?php foreach ($scripts as $s): ?>
-  <script src="<?= $s ?>"></script>
+  <script src="<?= ij_asset($s) ?>"></script>
   <?php endforeach; ?>
 </body>
 </html>

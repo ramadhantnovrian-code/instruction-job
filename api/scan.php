@@ -151,9 +151,14 @@ try {
 } catch (IjUserError $e) {
     respond(['ok' => false, 'message' => $e->getMessage()], 422);
 } catch (PDOException $e) {
-    $msg = $e->getCode() === 1049 || str_contains($e->getMessage(), 'Unknown database')
-        ? 'Database belum dibuat. Jalankan file Database/migration_2026-12-08_instruction_job_rit_cycle.sql.'
-        : 'Database error: ' . $e->getMessage();
+    $raw = $e->getMessage();
+    if (str_contains($raw, 'Unknown database')) {
+        $msg = 'Database belum dibuat. Jalankan semua file migration di folder Database/ (urut tanggal).';
+    } elseif (str_contains($raw, 'Unknown column') || str_contains($raw, "doesn't exist")) {
+        $msg = 'Struktur database belum terbaru. Jalankan file migration terbaru di folder Database/ (urut tanggal). Detail: ' . $raw;
+    } else {
+        $msg = 'Database error: ' . $raw;
+    }
     respond(['ok' => false, 'message' => $msg], 500);
 } catch (Throwable $e) {
     respond(['ok' => false, 'message' => 'Server error: ' . $e->getMessage()], 500);

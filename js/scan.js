@@ -40,7 +40,7 @@
   function renderParts() {
     $('partList').innerHTML = st.master.part_types.map((p) => {
       const s = st.master.summary[p.code] || {};
-      const pct = s.cycle ? Math.round((s.cycle / p.cycles_per_rit) * 100) : 0;
+      const pct = s.active ? Math.round(((s.cycle - 1) / p.cycles_per_rit) * 100) : 0;   // cycle yg sudah selesai di rit ini
       const pos = s.rit ? `RIT-${s.rit} · Cycle ${s.cycle}` : 'Belum di-adjust';
       const seq = s.active ? `SEQ ${s.seq_start}–${s.seq_end}` : s.seq_start ? `Menunggu SEQ ${s.seq_start}` : '-';
       return `<button type="button" class="ij-ptype ${p.code === st.part ? 'is-active' : ''}" data-part="${esc(p.code)}">
@@ -104,7 +104,7 @@
     $('heroRitTxt').textContent = cycle ? `RIT-${cycle.rit}` : 'RIT -';
     $('heroRange').textContent = cycle ? `SEQ ${cycle.seq_start}–${cycle.seq_end}` : 'SEQ -';
     $('heroUnits').textContent = cycle ? cycle.item_count : 0;
-    $('ring').style.setProperty('--p', cycle ? Math.round((cycle.cycle / pt.cycles_per_rit) * 100) : 0);
+    $('ring').style.setProperty('--p', cycle ? Math.round(((cycle.cycle - 1) / pt.cycles_per_rit) * 100) : 0);
     $('ringPct').textContent = `${cycle ? cycle.cycle : '-'}/${pt.cycles_per_rit}`;
 
     const nx = cycle ? cycle.next : null;
