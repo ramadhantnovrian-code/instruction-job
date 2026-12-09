@@ -561,6 +561,7 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
 .ij-ptype.is-wait { opacity: .75; }
 .ij-ptype-txt code { font-family: var(--mono); font-weight: 700; color: var(--ink-2); }
 .ij-hero-code { display: inline-block; margin-top: .35rem; padding: .15rem .55rem; border-radius: 6px; background: rgba(255,255,255,.1); color: #fff; font-family: var(--mono); font-weight: 700; font-size: 1.05rem; letter-spacing: .04em; }
+.ij-hero-code[hidden] { display: none; }
 .ij-th-part small { display: block; font-size: .62rem; font-weight: 500; color: var(--muted); letter-spacing: .04em; }
 .ij-ng-compare b { overflow-wrap: anywhere; }
 .ij-cam-next { margin: .4rem 0 0; font-size: .85rem; color: var(--ink-2); }

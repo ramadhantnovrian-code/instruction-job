@@ -57,13 +57,14 @@ function ij_layout_start(string $active, string $title): void
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
-  <link rel="manifest" href="manifest.php">
-  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="theme-color" content="#111827">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icon/pwa.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/icon/pwa-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="<?= APP_NAME ?>">
+  <script src="<?= ij_asset('js/pwa.js') ?>"></script>
   <title><?= htmlspecialchars($title) ?> · <?= APP_NAME ?></title>
   <link rel="stylesheet" href="<?= ij_asset('css/tailwind.css') ?>">
   <link rel="stylesheet" href="<?= ij_asset('css/animate.min.css') ?>">

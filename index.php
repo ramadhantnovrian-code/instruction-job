@@ -69,7 +69,7 @@ ij_layout_start('scan', 'Scan Supply · Rit / Cycle / SEQ');
         <div class="ij-scan-row">
           <div class="ij-scan-input">
             <?= ij_icon('scan') ?>
-            <input id="scanInput" type="text" inputmode="text" placeholder="Scan label (GDG|1 → BDT|1)" maxlength="64">
+            <input id="scanInput" type="text" inputmode="text" autofocus autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Scan label (GDG|1 → BDT|1)" maxlength="64">
             <kbd>Enter</kbd>
           </div>
           <button type="submit" class="ij-btn ij-btn-primary" id="btnScan"><?= ij_icon('check') ?><span>Proses</span></button>

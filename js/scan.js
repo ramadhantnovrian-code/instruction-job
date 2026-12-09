@@ -185,6 +185,7 @@
     const code = String(raw || '').trim();
     resetBurst();
     if (!code || st.busy) return null;
+    if (!st.master) { IJ.toast('Data masih dimuat, scan ulang sebentar lagi.', 'error', 2500); input.value = ''; return null; }
     if (!$('ngModal').hidden) closeModal($('ngModal'));   // scan baru -> popup NG lama ditutup
     st.busy = true;
     $('btnScan').disabled = true;
@@ -550,7 +551,19 @@
   document.addEventListener('click', (e) => {
     if (!e.target.closest('input, select, textarea, .ij-overlay')) setTimeout(focusInput, 50);
   });
+  // Kolom scan SELALU aktif: setelah OK, NG, error, klik tombol, dsb. fokus langsung kembali.
+  // Pengecualian: sedang mengisi kolom lain (form Adjust) atau popup Adjust / Kamera terbuka.
+  input.addEventListener('blur', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (a && a !== input && a.closest && a.closest('input, select, textarea, [contenteditable]')) return;
+    if (anyModalOpen() && $('ngModal').hidden) return;
+    if (document.visibilityState !== 'visible') return;
+    input.focus({ preventScroll: true });
+  }, 0));
   window.addEventListener('focus', focusInput);
+  // aktif lagi saat kembali ke tab / aplikasi PWA dibuka lagi / halaman dipulihkan dari tombol Back
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') focusInput(); });
+  window.addEventListener('pageshow', focusInput);
 
   // Sinkron berkala (mis. ada scanner lain / upload baru) saat layar idle
   setInterval(() => {
@@ -561,6 +574,7 @@
 
   // ================= INIT =================
   (async function init() {
+    focusInput();   // kolom scan langsung aktif sejak halaman dibuka (sebelum data selesai dimuat)
     try {
       await loadMaster();
       await loadState();
