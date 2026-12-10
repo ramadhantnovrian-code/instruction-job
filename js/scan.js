@@ -595,7 +595,33 @@
       : '';
   }
 
+  // ----- Aplikasi Android: kamera native (ZXing), panel kamera di atas, halaman tetap terlihat di bawahnya -----
+  const NATIVE_CAM = window.IJ_APP && typeof IJNative.scanStart === 'function';
+  function nativeHint(prefix = '') {
+    const d = st.data;
+    const next = d && d.cycle && d.expected_part ? `Berikutnya: ${d.expected_part}|${d.cycle.cycle} · ${partName(d.expected_part)}` : 'Arahkan QR label ke dalam kotak';
+    return prefix ? `${prefix}  ·  ${next}` : next;
+  }
+  if (NATIVE_CAM) {
+    window.IJNativeScan = {
+      async onCode(val) {
+        const res = await submitScan(String(val), 'camera');
+        // OK -> kamera lanjut ke label berikutnya; NG / gagal kirim -> kamera ditutup, popup NG terlihat penuh
+        if (res && res.result === 'OK') IJNative.scanResume(nativeHint(`✓ ${res.scanned_part}|${res.scanned} OK`));
+        else IJNative.scanStop();
+      },
+      onClose() { focusInput(); },
+      onError(msg) { IJ.toast(msg, 'error', 6000); focusInput(); },
+    };
+    $('btnFullscreen').hidden = true;          // aplikasi sudah selalu layar penuh
+  }
+
   async function startCamera() {
+    if (NATIVE_CAM) {
+      if (IJNative.hasCamera && !IJNative.hasCamera()) { IJ.toast('Device ini tidak punya kamera.', 'error', 4000); return; }
+      IJNative.scanStart(nativeHint());
+      return;
+    }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       IJ.toast(`Kamera diblokir Chrome karena alamat http. Buka chrome://flags/#unsafely-treat-insecure-origin-as-secure, isi ${location.origin}, Enabled, lalu Relaunch.`, 'error', 10000);
       return;

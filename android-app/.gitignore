@@ -1,0 +1,7 @@
+# hasil build
+/build/
+# KUNCI TANDA TANGAN APK: JANGAN di-commit (repo public). Simpan backup di tempat aman,
+# kunci yang sama wajib dipakai untuk update APK berikutnya.
+/keystore/
+*.jks
+*.keystore

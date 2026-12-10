@@ -11,3 +11,16 @@
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
+
+# ===== Aplikasi Android (APK di-download dari server intranet) =====
+<IfModule mod_mime.c>
+  AddType application/vnd.android.package-archive .apk
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "^(instruction-job\.apk|app\.json)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.apk$">
+    Header set Content-Disposition "attachment; filename=instruction-job.apk"
+  </FilesMatch>
+</IfModule>

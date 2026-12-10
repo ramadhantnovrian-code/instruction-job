@@ -711,6 +711,7 @@ select.ij-input option:disabled { color: #9ca3af; }
 .ij-confirm-file { margin: 0 0 .6rem; padding: .6rem .7rem; border-radius: 8px; background: #f9fafb; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .ij-confirm-file span { font-size: .8rem; color: var(--muted); }
 .ij-confirm-list { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .85rem; list-style: disc; }
+.ij-confirm-steps { list-style: decimal; margin-top: .6rem; text-align: left; }
 
 /* ===== PWA full screen (HP / scanner) ===== */
 @media (display-mode: fullscreen) {
