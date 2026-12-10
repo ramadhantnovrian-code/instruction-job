@@ -11,13 +11,55 @@
   "background_color": "#111827",
   "theme_color": "#111827",
   "icons": [
-    { "src": "img/icon/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "img/icon/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "img/icon/pwa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "img/icon/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Scan Supply", "url": "./index.php", "icons": [{ "src": "img/icon/pwa-192.png", "sizes": "192x192" }] },
-    { "name": "Upload Fix Order", "url": "./upload.php", "icons": [{ "src": "img/icon/pwa-192.png", "sizes": "192x192" }] },
-    { "name": "Print QR", "url": "./print_qr.php", "icons": [{ "src": "img/icon/pwa-192.png", "sizes": "192x192" }] }
+    {
+      "name": "Scan Supply",
+      "url": "./index.php",
+      "icons": [
+        {
+          "src": "img/icon/pwa-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Upload Fix Order",
+      "url": "./upload.php",
+      "icons": [
+        {
+          "src": "img/icon/pwa-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Print QR",
+      "url": "./print_qr.php",
+      "icons": [
+        {
+          "src": "img/icon/pwa-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

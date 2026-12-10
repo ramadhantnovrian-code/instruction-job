@@ -552,7 +552,12 @@
   syncSound();
   soundBtn.addEventListener('click', () => { IJ.sound.toggle(); syncSound(); IJ.toast(IJ.sound.enabled ? 'Suara aktif' : 'Suara dimatikan'); focusInput(); });
   $('btnFullscreen').addEventListener('click', () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    // saklar layar penuh otomatis (diingat per device, lihat js/pwa.js)
+    if (window.IJFS) {
+      const on = !document.fullscreenElement;
+      window.IJFS.set(on);
+      IJ.toast(on ? 'Layar penuh otomatis: ON' : 'Layar penuh otomatis: OFF', 'info', 2000);
+    } else if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
     else document.exitFullscreen?.();
     focusInput();
   });
