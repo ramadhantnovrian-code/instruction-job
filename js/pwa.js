@@ -81,7 +81,9 @@
   if (!root.requestFullscreen) return;                       // iPhone Safari: tidak didukung
   const KEY = 'ij_autofs';
   const touch = window.matchMedia('(pointer: coarse)').matches;
-  const installed = () => ['fullscreen', 'standalone'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches);
+  // sudah full screen dari manifest (PWA terinstall mode fullscreen) -> tidak perlu apa-apa.
+  // PWA terinstall mode standalone / tab Chrome / shortcut -> masuk full screen saat sentuhan / scan pertama.
+  const installed = () => window.matchMedia('(display-mode: fullscreen)').matches;
   const enabled = () => (localStorage.getItem(KEY) ?? (touch ? '1' : '0')) === '1';
 
   async function enter() {
