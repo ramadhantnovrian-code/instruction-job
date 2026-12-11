@@ -37,6 +37,10 @@
       };
       const origin = location.origin;
       const secure = window.isSecureContext;
+      if (/Android/i.test(navigator.userAgent)) {
+        add(null, 'Android: pakai aplikasi (APK)', 'Di HP / scanner Android tidak memakai PWA. Buka halaman utama → tombol <b>Install</b> → download & install APK (tanpa internet).');
+        return;
+      }
       add(secure, 'Alamat dianggap aman (flag Chrome)', secure
         ? `Aktif untuk <code>${origin}</code>`
         : `Belum. Buka <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, isi <code>${origin}</code>, Enabled, Relaunch.`);
@@ -53,7 +57,7 @@
 
       let man = null;
       try {
-        const href = /Android|Mobile/i.test(navigator.userAgent) ? 'manifest-mobile.webmanifest' : 'manifest.webmanifest';
+        const href = 'manifest.webmanifest';
         man = await (await fetch(href, { cache: 'no-store' })).json();
         add(true, 'Manifest terbaca', `<code>${href}</code> · display <code>${man.display}</code> · ${man.icons.length} ikon`);
       } catch (e) {

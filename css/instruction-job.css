@@ -32,6 +32,26 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+
+/* Cadangan untuk WebView / Chrome lama (< 111, mis. scanner Android 11-12 tanpa update WebView):
+   Tailwind v4 memakai @layer + oklch, browser lama mengabaikan seluruh reset dasarnya.
+   Blok ini hanya aktif di browser yang belum mengenal oklch -> tampilan di browser baru tidak berubah. */
+@supports not (color: oklch(0 0 0)) {
+  [hidden] { display: none !important; }
+  *, *::before, *::after { margin: 0; padding: 0; border: 0 solid; }
+  html { line-height: 1.5; }
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+  ol, ul, menu { list-style: none; }
+  a { color: inherit; text-decoration: inherit; }
+  b, strong { font-weight: bolder; }
+  table { border-collapse: collapse; text-indent: 0; border-color: inherit; }
+  img, svg, video, canvas { display: block; vertical-align: middle; }
+  img, video { max-width: 100%; height: auto; }
+  button, input, select, optgroup, textarea { font: inherit; letter-spacing: inherit; color: inherit; background-color: transparent; border-radius: 0; opacity: 1; }
+  button, [type="button"], [type="submit"], [type="reset"] { -webkit-appearance: button; }
+  textarea { resize: vertical; }
+  ::placeholder { opacity: 1; color: #9ca3af; }
+}
 .ij-body { margin: 0; min-height: 100vh; font-family: var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
 .ij-body.ij-lock { overflow: hidden; }
 .ij-ic { width: 1.1em; height: 1.1em; flex: none; }
@@ -45,7 +65,7 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: .1rem .4rem; border-r
 .ij-bg { display: none; }
 
 /* ---------- Sidebar ---------- */
-.ij-sidebar { position: fixed; inset: 0 auto 0 0; width: var(--side-w); z-index: 40; display: none; flex-direction: column; gap: 1.5rem; padding: 1.25rem 1rem; background: #fff; border-right: 1px solid var(--line); }
+.ij-sidebar { position: fixed; top: 0; bottom: 0; left: 0; inset: 0 auto 0 0; width: var(--side-w); z-index: 40; display: none; flex-direction: column; gap: 1.5rem; padding: 1.25rem 1rem; background: #fff; border-right: 1px solid var(--line); }
 .ij-brand { display: flex; align-items: center; gap: .65rem; color: inherit; text-decoration: none; }
 .ij-brand b { display: block; font-size: 1.05rem; font-weight: 700; }
 .ij-brand small { display: block; font-size: .72rem; color: var(--muted); }
@@ -265,7 +285,7 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: .1rem .4rem; border-r
 .ij-hide-sm { display: none; }
 
 /* ---------- Overlays / modals ---------- */
-.ij-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(17, 24, 39, .55); }
+.ij-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(17, 24, 39, .55); }
 .ij-modal { width: 100%; max-width: 420px; background: #fff; border-radius: var(--radius); padding: 1.4rem; text-align: center; box-shadow: 0 20px 40px -12px rgba(0, 0, 0, .3); --animate-duration: .3s; }
 .ij-modal h3 { margin: .2rem 0 .5rem; font-size: 1.2rem; font-weight: 700; }
 .ij-modal-icon { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto .7rem; border-radius: 50%; background: rgba(255, 255, 255, .18); }
@@ -287,7 +307,7 @@ kbd { font-family: var(--mono); font-size: .7rem; padding: .1rem .4rem; border-r
 .ij-modal-cam { max-width: 500px; text-align: left; }
 .ij-cam-view { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #000; }
 .ij-cam-view video { width: 100%; height: 100%; object-fit: cover; }
-.ij-cam-frame { position: absolute; inset: 18%; border: 2px solid rgba(255, 255, 255, .85); border-radius: 8px; }
+.ij-cam-frame { position: absolute; top: 18%; right: 18%; bottom: 18%; left: 18%; inset: 18%; border: 2px solid rgba(255, 255, 255, .85); border-radius: 8px; }
 .ij-cam-frame i, .ij-cam-laser { display: none; }
 
 /* ---------- Toast ---------- */
@@ -430,7 +450,7 @@ select.ij-input { appearance: none; -webkit-appearance: none; background-image: 
 /* upload page */
 .ij-upload-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .ij-drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 1.4rem 1rem; border-radius: 10px; border: 2px dashed var(--line-2); background: #f9fafb; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
-.ij-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ij-drop input { position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0; opacity: 0; cursor: pointer; }
 .ij-drop > .ij-ic { width: 30px; height: 30px; color: var(--muted); }
 .ij-drop b { font-size: .9rem; word-break: break-all; }
 .ij-drop small { font-size: .76rem; color: var(--muted); }
@@ -711,6 +731,15 @@ select.ij-input option:disabled { color: #9ca3af; }
 .ij-confirm-file { margin: 0 0 .6rem; padding: .6rem .7rem; border-radius: 8px; background: #f9fafb; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .ij-confirm-file span { font-size: .8rem; color: var(--muted); }
 .ij-confirm-list { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .85rem; list-style: disc; }
+/* Pill "Install aplikasi" mengambang (Android) */
+.ij-apk-pill { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: .5rem; max-width: calc(100vw - 24px); padding: .4rem .4rem .4rem .55rem;
+  background: #111827; color: #fff; border-radius: 999px; box-shadow: 0 12px 30px -8px rgba(17, 24, 39, .55); font-size: .85rem; font-weight: 700; }
+.ij-apk-pill img { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+.ij-apk-pill .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ij-apk-pill button { border: 0; cursor: pointer; font: inherit; border-radius: 999px; flex: none; }
+.ij-apk-pill .go { background: #22c55e; color: #fff; padding: .45rem .9rem; font-weight: 800; }
+.ij-apk-pill .x { background: transparent; color: #9ca3af; padding: .3rem .5rem; font-size: 1.1rem; line-height: 1; }
 .ij-confirm-steps { list-style: decimal; margin-top: .6rem; text-align: left; }
 
 /* ===== PWA full screen (HP / scanner) ===== */

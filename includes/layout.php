@@ -58,8 +58,11 @@ function ij_layout_start(string $active, string $title): void
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111827">
-  <?php // HP / scanner Android -> aplikasi full screen; PC -> jendela biasa ?>
-  <link rel="manifest" href="<?= preg_match('/Android|Mobile/i', $_SERVER['HTTP_USER_AGENT'] ?? '') ? 'manifest-mobile.webmanifest' : 'manifest.webmanifest' ?>">
+  <?php // Android (HP / scanner): TANPA manifest -> Chrome tidak menawarkan "Install app" bawaannya.
+        // Instalasi di Android hanya lewat tombol Install (APK). PC: PWA biasa. ?>
+  <?php if (!preg_match('/Android/i', $_SERVER['HTTP_USER_AGENT'] ?? '')): ?>
+  <link rel="manifest" href="manifest.webmanifest">
+  <?php endif; ?>
   <link rel="icon" href="img/icon/pwa.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icon/pwa-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">

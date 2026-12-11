@@ -623,6 +623,11 @@
       return;
     }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      // HP Android di Chrome: kamera http diblokir -> arahkan ke aplikasi (kamera native, tanpa setting Chrome)
+      if (/Android/i.test(navigator.userAgent)) {
+        IJ.toast('Kamera hanya bisa di aplikasi Instruction Job. Tekan tombol "Install" untuk memasang aplikasinya.', 'error', 7000);
+        return;
+      }
       IJ.toast(`Kamera diblokir Chrome karena alamat http. Buka chrome://flags/#unsafely-treat-insecure-origin-as-secure, isi ${location.origin}, Enabled, lalu Relaunch.`, 'error', 10000);
       return;
     }

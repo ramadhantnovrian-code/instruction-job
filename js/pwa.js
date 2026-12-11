@@ -65,16 +65,39 @@ window.IJ_APP = /\bIJApp\//.test(navigator.userAgent) && !!window.IJNative;
     if (!info) return false;
     const update = APP && (IJNative.versionCode ? IJNative.versionCode() : 0) < info.versionCode;
     if (APP && !update) return true;           // aplikasi sudah versi terbaru: tombol tetap tersembunyi
-    setLabel(b, update ? 'Update' : 'Install');
-    b.hidden = false;
-    b.addEventListener('click', async () => {
+    const start = async () => {
       if (!(await apkDialog(info, update))) return;
       const url = new URL(APK, location.href);
       url.searchParams.set('v', info.versionCode);
       location.href = url.href;                 // di aplikasi: dibuka lewat browser/downloader HP
       toast('Download dimulai… buka file instruction-job.apk setelah selesai', 'success', 6000);
-    });
+    };
+    if (b) {
+      setLabel(b, update ? 'Update' : 'Install');
+      b.hidden = false;
+      b.addEventListener('click', start);
+    }
+    apkPill(info, update, start);
     return true;
+  }
+
+  /* Pill mengambang di bawah layar (seperti IMPACS): operator langsung melihat tombol Install aplikasi,
+     tidak memakai menu "Install" bawaan Chrome. × = sembunyikan sampai tab / aplikasi dibuka ulang. */
+  function apkPill(info, update, start) {
+    const KEY = 'ij_apk_pill_off';
+    if (sessionStorage.getItem(KEY) || document.getElementById('ijApkPill')) return;
+    const p = document.createElement('div');
+    p.id = 'ijApkPill';
+    p.className = 'ij-apk-pill';
+    p.innerHTML = `<img src="img/icon/pwa-192.png" alt="">
+      <span class="t"></span>
+      <button type="button" class="go"></button>
+      <button type="button" class="x" aria-label="Tutup">&times;</button>`;
+    p.querySelector('.t').textContent = update ? `Versi baru v${info.versionName}` : 'Aplikasi Instruction Job';
+    p.querySelector('.go').textContent = update ? 'Update' : 'Install';
+    p.querySelector('.go').addEventListener('click', start);
+    p.querySelector('.x').addEventListener('click', () => { p.remove(); sessionStorage.setItem(KEY, '1'); });
+    document.body.appendChild(p);
   }
 
   // ---------- PWA (PC / browser non-Android) ----------
@@ -82,7 +105,8 @@ window.IJ_APP = /\bIJApp\//.test(navigator.userAgent) && !!window.IJNative;
   const standalone = () => ['fullscreen', 'standalone'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
   const needFlag = !window.isSecureContext && location.protocol === 'http:';
 
-  if (!APP && 'serviceWorker' in navigator) {
+  // Android tidak memakai PWA (tanpa manifest, install lewat APK) -> service worker hanya untuk PC
+  if (!ANDROID && 'serviceWorker' in navigator) {
     if (window.isSecureContext) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js', { scope: './' })
@@ -124,8 +148,8 @@ window.IJ_APP = /\bIJApp\//.test(navigator.userAgent) && !!window.IJNative;
   document.addEventListener('DOMContentLoaded', () => {
     keepAwake();
     const b = btn();
-    if (!b) return;
-    if (ANDROID) { setupApk(b); return; }      // HP / scanner: selalu lewat APK
+    if (ANDROID) { setupApk(b); return; }
+    if (!b) return;      // HP / scanner: selalu lewat APK (tombol topbar + pill)
 
     // dibuka lewat http://IP tanpa flag -> tombol Install tetap muncul, isinya cara setting
     if (needFlag && !standalone()) b.hidden = false;

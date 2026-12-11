@@ -7,7 +7,7 @@
 
 # sw.js & manifest tidak boleh dicache lama -> update langsung terbaca device
 <IfModule mod_headers.c>
-  <FilesMatch "^(sw\.js|manifest(-mobile)?\.webmanifest|offline\.html)$">
+  <FilesMatch "^(sw\.js|manifest\.webmanifest|offline\.html)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
